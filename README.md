@@ -1,4 +1,4 @@
-# Sandbox 
+# Sandbox
 
 星盒沙箱（包名 `com.nebula.sandbox`）的**界面重做 + 功能增强版**。
 
@@ -9,7 +9,7 @@
 
 | 文件 | 适用 |
 | --- | --- |
-| [Sandbox_1.1.8-mod.apk](https://github.com/3475507149/Sandbox-mod/releases/latest/download/Sandbox_1.1.8-mod.apk) | Android 7.0 及以上 |
+| [Sandbox_1.1.8-mod.apk](https://github.com/3475507149/Sandbox/releases/latest/download/Sandbox_1.1.8-mod.apk) | Android 7.0 及以上 |
 
 - APK SHA-256：`cc94e3c1ff6e289513a6f4289f4fe7d18f5ac0642af98e6561d33eecd825842d`
 - 签名证书 SHA-256：`36178baaeb6c95b508a46bdf11fb51cda3420a72fe425c350c66c695a34fba6b`
