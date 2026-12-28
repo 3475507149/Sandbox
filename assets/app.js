@@ -320,12 +320,16 @@ function boot() {
   setInterval(tick, 1300);
   setInterval(function () { pollMc(false); }, 2400);
   document.addEventListener('visibilitychange', function () {
-  if (!document.hidden && tab === 'more') renderView();
+  if (!document.hidden) {
+    if (tab === 'more') renderView();
+    if (!UPD.checking && (!UPD.last || Date.now() - UPD.last > 600000)) checkUpdate(true);
+  }
 });
 window.addEventListener('orientationchange', function () {
     setTimeout(function () { scrollLogBottom(); }, 250);
   });
   maybeShowSetup();
+  setTimeout(function () { updInit(); }, 1200);
 }
 
 function refreshKA() {
@@ -425,9 +429,11 @@ function renderNav() {
   const el = $('tabbar');
   if (!el) return;
   el.innerHTML = NAV.map(function (n) {
+    const dot = n.id === 'more' && UPD.latest && UPD.skipped !== UPD.latest.ver
+      ? '<span class="tab-dot" aria-hidden="true"></span>' : '';
     return '<button class="tab' + (tab === n.id ? ' active' : '') + '" onclick="goTab(\'' + n.id + '\')">'
       + '<span class="tab-ico">' + icon(NAV_ICO[n.id] || 'grid') + '</span>'
-      + '<span class="tab-label">' + n.label + '</span></button>';
+      + '<span class="tab-label">' + n.label + '</span>' + dot + '</button>';
   }).join('');
 }
 
@@ -3064,12 +3070,27 @@ function moreHtml(b) {
     + '<div class="sec"><div class="sec-head"><span class="sec-title">使用教程</span></div>'
     + '<div class="tut" style="margin-top:2px">' + tutorialHtml() + '</div></div>'
 
+    + '<div class="sec"><div class="sec-head"><span class="sec-title">应用更新</span>'
+    + '<span class="field-hint" style="margin:0">GitHub · ' + esc(UPDATE_REPO) + '</span></div>'
+    + '<div class="sec-body pad">'
+    + (UPD.latest
+      ? '<button class="upd-card" onclick="showUpdateSheet()">'
+        + '<span class="upd-card-ico">' + icon('rocket') + '</span>'
+        + '<span class="upd-card-main"><span class="upd-card-title">发现新版本 v' + esc(UPD.latest.ver) + '</span>'
+        + '<span class="upd-card-sub">当前 v' + esc(appVersion()) + ' · 点这里查看并更新</span></span>'
+        + '<span class="upd-card-badge">NEW</span></button>'
+      : '')
+    + '<button class="btn ghost block" onclick="checkUpdate()"' + (UPD.checking ? ' disabled' : '') + '>'
+    + icon('refresh') + (UPD.checking ? '正在检查…' : '检查更新') + '</button>'
+    + '<div class="field-hint" style="margin:8px 2px 0">' + esc(updStateText()) + '</div>'
+    + '</div></div>'
+
     + '<div class="sec"><div class="sec-head"><span class="sec-title">本机信息</span></div>'
     + '<div class="sec-body pad">'
     + kvLine('设备', S.model || 'Android')
     + kvLine('系统', 'Android ' + (S.android || '-') + ' · ' + (S.abi || '-'))
     + kvLine('局域网 IP', S.ip || '-')
-    + kvLine('应用版本', 'v' + (S.app || '1.0.0'))
+    + kvLine('应用版本', 'v' + appVersion())
     + '</div>'
     + '<div class="field-hint" style="margin:8px 4px 0">沙箱文件保存在应用私有目录，卸载应用会一并清除。</div>'
     + '</div>'
@@ -3100,6 +3121,12 @@ function closeModal() {
   promptCb = null;
   confirmCb = null;
   $('modalRoot').innerHTML = '';
+  if (UPD && UPD.pending) {
+    UPD.pending = false;
+    setTimeout(function () {
+      if (UPD.latest && UPD.skipped !== UPD.latest.ver && !updModalOpen()) showUpdateSheet();
+    }, 280);
+  }
 }
 
 function inputModal(title, sub, placeholder, value, cb) {
@@ -3300,6 +3327,339 @@ function tutorialHtml() {
 
 window.addEventListener('load', boot);
 
+/* ================= 应用更新 ================= */
+
+const UPDATE_REPO = '3475507149/Sandbox';
+const UPDATE_API = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
+const UPDATE_PAGE = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
+const UPD_SKIP_KEY = 'sb_upd_skip';
+const APP_VERSION_FALLBACK = '1.1.9';
+
+let UPD = {
+  checking: false,
+  error: '',
+  latest: null,
+  data: null,
+  skipped: '',
+  pending: false,
+  last: 0,
+  dl: { state: 'idle', got: 0, total: 0, error: '', timer: null, url: '', name: '', ver: '' }
+};
+
+/* 调用原生 Updater 接口（失败返回 null） */
+function updBridge(name, args) {
+  try {
+    const fn = window.Updater && window.Updater[name];
+    if (!fn) return null;
+    const r = fn.apply(window.Updater, args || []);
+    return typeof r === 'string' ? JSON.parse(r) : r;
+  } catch (e) {
+    return null;
+  }
+}
+
+function appVersion() {
+  const r = updBridge('current');
+  if (r && r.ok && r.version) return String(r.version);
+  return String(S.app && S.app !== '1.0.0' ? S.app : APP_VERSION_FALLBACK);
+}
+
+function verParts(v) {
+  return String(v || '').replace(/^v/i, '').split(/[-+\s]/)[0].split('.').map(function (x) {
+    const n = parseInt(x, 10);
+    return isNaN(n) ? 0 : n;
+  });
+}
+
+function verNewer(a, b) {
+  const x = verParts(a), y = verParts(b), n = Math.max(x.length, y.length, 3);
+  for (let i = 0; i < n; i++) {
+    const dx = x[i] || 0, dy = y[i] || 0;
+    if (dx !== dy) return dx > dy;
+  }
+  return false;
+}
+
+function updNotesHtml(body) {
+  let text = String(body || '').replace(/\r\n/g, '\n').trim();
+  if (!text) return '<div class="upd-note-line muted">这个版本没有附带更新说明。</div>';
+  if (text.length > 1600) text = text.slice(0, 1600) + '\n…（完整说明请看发布页）';
+  return text.split('\n').map(function (line) {
+    const raw = line.trim();
+    if (!raw) return '';
+    if (/^#{1,6}\s/.test(raw)) {
+      return '<div class="upd-note-line upd-note-h">' + esc(raw.replace(/^#{1,6}\s*/, '')) + '</div>';
+    }
+    if (/^[-*]\s+/.test(raw)) {
+      return '<div class="upd-note-line upd-note-li">' + esc(raw.replace(/^[-*]\s+/, '· ')) + '</div>';
+    }
+    return '<div class="upd-note-line">' + esc(raw) + '</div>';
+  }).join('');
+}
+
+function updInit() {
+  try { UPD.skipped = localStorage.getItem(UPD_SKIP_KEY) || ''; } catch (e) { UPD.skipped = ''; }
+  checkUpdate(true);
+}
+
+function updStateText() {
+  if (UPD.checking) return '正在检查 GitHub…';
+  if (UPD.latest) return '发现新版本 v' + UPD.latest.ver + '，点这里查看';
+  if (UPD.error) return '检查失败 · ' + UPD.error;
+  if (UPD.data) return '已是最新版本 v' + appVersion();
+  return '当前 v' + appVersion() + '，点这里检查';
+}
+
+function refreshUpdUi() {
+  try { renderNav(); } catch (e) {}
+  if (tab === 'more') renderView();
+}
+
+function checkUpdate(silent) {
+  if (UPD.checking) return;
+  UPD.checking = true;
+  UPD.error = '';
+  if (!silent) toast('正在检查更新…');
+  if (tab === 'more') renderView();
+  let ctl = null, timer = null;
+  try {
+    if (window.AbortController) {
+      ctl = new AbortController();
+      timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 9000);
+    }
+  } catch (e) { ctl = null; }
+  fetch(UPDATE_API, { headers: { Accept: 'application/vnd.github+json' }, signal: ctl ? ctl.signal : undefined })
+    .then(function (r) {
+      if (!r || !r.ok) throw new Error('HTTP ' + (r ? r.status : '?'));
+      return r.json();
+    })
+    .then(function (j) {
+      if (timer) clearTimeout(timer);
+      UPD.checking = false;
+      UPD.last = Date.now();
+      const cur = appVersion();
+      const tag = String((j && (j.tag_name || j.name)) || '').trim();
+      const assets = (j && j.assets) || [];
+      let asset = null;
+      for (let i = 0; i < assets.length; i++) {
+        if (/\.apk$/i.test(String(assets[i].name || ''))) { asset = assets[i]; break; }
+      }
+      const info = {
+        tag: tag,
+        ver: tag.replace(/^v/i, ''),
+        name: (j && j.name) || '',
+        notes: (j && j.body) || '',
+        html: (j && j.html_url) || UPDATE_PAGE,
+        asset: asset ? { name: asset.name, size: asset.size || 0, url: asset.browser_download_url || '' } : null
+      };
+      UPD.data = info;
+      if (tag && verNewer(tag, cur)) {
+        UPD.latest = info;
+        if (UPD.skipped === info.ver) {
+          UPD.pending = false;
+          if (!silent) toast('已跳过 v' + info.ver);
+        } else if (updModalOpen()) {
+          UPD.pending = true;
+        } else {
+          showUpdateSheet();
+        }
+      } else {
+        UPD.latest = null;
+        if (!silent) toast('已是最新版本 v' + cur);
+      }
+      refreshUpdUi();
+    })
+    .catch(function (e) {
+      if (timer) clearTimeout(timer);
+      UPD.checking = false;
+      UPD.error = (e && e.message) || '网络不可用';
+      if (!silent) toast('检查更新失败：' + UPD.error);
+      if (tab === 'more') renderView();
+    });
+}
+
+function updModalOpen() {
+  const el = $('modalRoot');
+  return !!(el && el.innerHTML.length > 0);
+}
+
+function showUpdateSheet() {
+  const u = UPD.latest;
+  if (!u) return;
+  const cur = appVersion();
+  const size = u.asset && u.asset.size > 0 ? ' · ' + fmtSize(u.asset.size) : '';
+  const d = UPD.dl;
+  const ready = !!(d && d.state === 'done' && d.ver === u.ver);
+  const busy = !!(d && (d.state === 'running' || d.state === 'pending') && d.ver === u.ver);
+  const act = ready ? 'updInstall()' : (busy ? 'showUpdateProgress()' : 'startUpdate()');
+  const actText = ready ? '立即安装' : (busy ? '查看进度' : '立即更新');
+  sheet('<div class="sheet-grip"></div>'
+    + '<div class="upd-sheet">'
+    + '<div class="upd-top"><div class="upd-orb">' + icon('rocket') + '</div>'
+    + '<div><div class="upd-kicker">发现新版本</div>'
+    + '<div class="upd-verline"><span class="upd-vnew">v' + esc(u.ver) + '</span>'
+    + '<span class="upd-vold">当前 v' + esc(cur) + '</span></div></div></div>'
+    + '<div class="upd-meta">' + icon('clock') + '<span>' + esc(u.tag || ('v' + u.ver)) + size + ' · GitHub Release</span></div>'
+    + '<div class="upd-notes">' + updNotesHtml(u.notes) + '</div>'
+    + '<div class="sheet-foot upd-foot">'
+    + '<button class="btn ghost" onclick="closeModal()">稍后</button>'
+    + '<button class="btn primary" onclick="' + act + '">' + icon('download') + actText + '</button>'
+    + '</div>'
+    + '<button class="upd-link" onclick="skipUpdate()">跳过此版本，之后不再提示</button>'
+    + '</div>');
+}
+
+function skipUpdate() {
+  const v = UPD.latest ? UPD.latest.ver : '';
+  UPD.skipped = v;
+  try { localStorage.setItem(UPD_SKIP_KEY, v); } catch (e) {}
+  closeModal();
+  toast('已跳过 v' + v);
+  refreshUpdUi();
+}
+
+function startUpdate() {
+  const u = UPD.latest;
+  if (!u) return;
+  const d = UPD.dl;
+  if (d.timer) { clearInterval(d.timer); d.timer = null; }
+  if (!u.asset || !u.asset.url) {
+    closeModal();
+    toast('这个版本没有上传 APK，打开发布页看看');
+    if (u.html) call('open', u.html);
+    return;
+  }
+  if (!window.Updater || !window.Updater.download) {
+    closeModal();
+    toast('当前版本不支持应用内更新，改用浏览器下载');
+    call('open', u.asset.url || u.html);
+    return;
+  }
+  const r = updBridge('download', [u.asset.url, u.asset.name || ('Sandbox_' + u.ver + '-mod.apk')]);
+  if (!r || !r.ok) {
+    toast('开始下载失败：' + ((r && r.error) || '未知错误'));
+    return;
+  }
+  d.state = 'running';
+  d.got = 0;
+  d.total = (u.asset.size | 0) || 0;
+  d.error = '';
+  d.url = u.asset.url;
+  d.name = u.asset.name || '';
+  d.ver = u.ver;
+  d.timer = setInterval(pollUpdate, 500);
+  showUpdateProgress();
+}
+
+function updDlReason(code) {
+  code = code | 0;
+  const map = {
+    1000: '未知错误', 1001: '请求被拒绝', 1002: '网络不可用',
+    1003: '下载地址无效', 1004: '存储空间不足或无法写入',
+    1005: '文件写入失败', 1006: '跳转次数过多',
+    1007: '不支持的文件类型', 1008: '服务器要求稍后重试'
+  };
+  if (map[code]) return map[code];
+  if (code >= 400 && code < 600) return '服务器返回 HTTP ' + code;
+  return '下载失败（' + code + '）';
+}
+
+function pollUpdate() {
+  const d = UPD.dl;
+  if (!d || (d.state !== 'running' && d.state !== 'pending')) return;
+  const r = updBridge('status');
+  if (!r) return;
+  if (!r.ok) {
+    d.state = 'failed';
+    d.error = r.error || '下载失败';
+    if (d.timer) { clearInterval(d.timer); d.timer = null; }
+    showUpdateProgress();
+    return;
+  }
+  d.got = Math.max(0, r.got | 0);
+  if (r.total > 0) d.total = r.total;
+  if (r.state === 'done') {
+    d.state = 'done';
+    if (r.total > 0) d.total = r.total;
+    d.got = d.total || d.got;
+    if (d.timer) { clearInterval(d.timer); d.timer = null; }
+    showUpdateProgress();
+  } else if (r.state === 'failed') {
+    d.state = 'failed';
+    d.error = updDlReason(r.reason);
+    if (d.timer) { clearInterval(d.timer); d.timer = null; }
+    showUpdateProgress();
+  } else {
+    if (r.state === 'pending') d.state = 'pending';
+    if (updModalOpen()) showUpdateProgress();
+  }
+}
+
+function showUpdateProgress() {
+  const d = UPD.dl;
+  const u = UPD.latest || {};
+  const cur = appVersion();
+  const total = d.total || 0;
+  const pct = total > 0 ? Math.min(100, Math.max(0, Math.round(d.got * 1000 / total) / 10)) : 0;
+  const kicker = d.state === 'done' ? '下载完成' : (d.state === 'failed' ? '下载失败' : '正在下载更新');
+  const orb = d.state === 'done' ? 'check' : (d.state === 'failed' ? 'alert' : 'download');
+  let mid, foot;
+  if (d.state === 'done') {
+    mid = '<div class="upd-done">APK 已保存到手机下载目录，点下面开始安装。</div>';
+    foot = '<div class="sheet-foot upd-foot">'
+      + '<button class="btn ghost" onclick="closeModal()">稍后安装</button>'
+      + '<button class="btn primary" onclick="updInstall()">' + icon('download') + '立即安装</button>'
+      + '</div>';
+  } else if (d.state === 'failed') {
+    mid = '<div class="upd-done bad">' + esc(d.error || '下载失败') + '</div>'
+      + '<div class="upd-note-line muted">可以点「重试」，或到发布页用浏览器下载。</div>';
+    foot = '<div class="sheet-foot upd-foot">'
+      + '<button class="btn ghost" onclick="closeModal()">关闭</button>'
+      + '<button class="btn primary" onclick="startUpdate()">重试</button>'
+      + '</div>';
+  } else {
+    mid = '<div class="progress"><div class="bar" style="width:' + (d.state === 'pending' ? 0 : pct) + '%"></div></div>'
+      + '<div class="upd-prog-txt"><span>' + esc(fmtSize(d.got)) + (total > 0 ? ' / ' + esc(fmtSize(total)) : '') + '</span>'
+      + '<span>' + (total > 0 ? pct + '%' : '获取文件大小…') + '</span></div>'
+      + '<div class="upd-note-line muted">下载在后台继续，完成后会切回这个窗口。</div>';
+    foot = '<div class="sheet-foot upd-foot">'
+      + '<button class="btn ghost" onclick="closeModal()">关闭</button></div>';
+  }
+  sheet('<div class="sheet-grip"></div>'
+    + '<div class="upd-sheet">'
+    + '<div class="upd-top"><div class="upd-orb">' + icon(orb) + '</div>'
+    + '<div><div class="upd-kicker">' + kicker + '</div>'
+    + '<div class="upd-verline"><span class="upd-vnew">v' + esc(d.ver || u.ver || '') + '</span>'
+    + '<span class="upd-vold">当前 v' + esc(cur) + '</span></div></div></div>'
+    + mid + foot + '</div>');
+}
+
+function updInstall() {
+  const r = updBridge('install');
+  if (!r) {
+    toast('当前版本不支持应用内安装');
+    return;
+  }
+  if (r.needPermission) {
+    sheet('<div class="sheet-grip"></div>'
+      + '<div class="upd-sheet">'
+      + '<div class="upd-top"><div class="upd-orb">' + icon('shield') + '</div>'
+      + '<div><div class="upd-kicker">需要系统授权</div>'
+      + '<div class="upd-verline"><span class="upd-vnew">允许安装</span></div></div></div>'
+      + '<div class="upd-notes"><div class="upd-note-line">已打开系统设置，请打开「允许来自此来源的应用」，然后返回这里继续。</div></div>'
+      + '<div class="sheet-foot upd-foot">'
+      + '<button class="btn ghost" onclick="closeModal()">取消</button>'
+      + '<button class="btn primary" onclick="updInstall()">继续安装</button>'
+      + '</div></div>');
+    return;
+  }
+  if (!r.ok) {
+    toast('无法启动安装：' + (r.error || '未知错误'));
+    return;
+  }
+  closeModal();
+  toast('请按系统提示完成安装');
+}
 
 /* ================= 公网质量检测 ================= */
 

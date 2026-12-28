@@ -2,22 +2,22 @@
 
 星盒沙箱（包名 `com.nebula.sandbox`）的**界面重做 + 功能增强版**。
 
-> 当前发布版本：**1.1.8**（`versionCode 19`）
+> 当前发布版本：**1.1.9**（`versionCode 20`）
 > 本仓库只维护这一个版本，旧版本不再分发。
 
 ## 下载
 
 | 文件 | 适用 |
 | --- | --- |
-| [Sandbox_1.1.8-mod.apk](https://github.com/3475507149/Sandbox/releases/latest/download/Sandbox_1.1.8-mod.apk) | Android 7.0 及以上 |
+| [Sandbox_1.1.9-mod.apk](https://github.com/3475507149/Sandbox/releases/latest/download/Sandbox_1.1.9-mod.apk) | Android 7.0 及以上 |
 
-- APK SHA-256：`cc94e3c1ff6e289513a6f4289f4fe7d18f5ac0642af98e6561d33eecd825842d`
+- APK SHA-256：`477b806851bcdf961561300ba9b5955acad3981320cd127b18219adbbbfb9181`
 - 签名证书 SHA-256：`36178baaeb6c95b508a46bdf11fb51cda3420a72fe425c350c66c695a34fba6b`
 
 装之前可以先核对一下签名，确认不是别人二次打包的：
 
 ```bash
-apksigner verify --print-certs Sandbox_1.1.8-mod.apk
+apksigner verify --print-certs Sandbox_1.1.9-mod.apk
 ```
 
 ## 安装
@@ -33,6 +33,12 @@ apksigner verify --print-certs Sandbox_1.1.8-mod.apk
 - 整套界面重做，深色科技感风格，不是原版换皮。
 - 应用名 **Sandbox**，默认图标「节点」；图标可以在「更多」里自己换。
 - 控制台底部的最新输出按钮改成「刷新」。
+
+### 应用更新
+
+- 启动时自动检查 GitHub 上有没有新版本，有就弹窗询问是否更新；「更多」页也有「检查更新」入口。
+- 更新包由系统下载器下载到手机下载目录，界面显示 `已下载 / 总大小` 和百分比，下载完点「立即安装」即可拉起安装器。
+- 支持「跳过此版本」；检查失败不会打扰使用，手动检查会给出失败原因。
 
 ### 文件
 
@@ -67,7 +73,7 @@ apksigner verify --print-certs Sandbox_1.1.8-mod.apk
 
 ## 从源码构建
 
-仓库里 `assets/` 是 1.1.8 的前端资源（改版界面本体），`build/build.sh` 是构建脚本。
+仓库里 `assets/` 是 1.1.9 的前端资源（改版界面本体），`build/build.sh` 是构建脚本。
 
 ```bash
 # 1. 反编译原版 APK
@@ -81,7 +87,7 @@ apktool b dec -o out/unsigned.apk
 zipalign -p -f 4 out/unsigned.apk out/aligned.apk
 apksigner sign --ks your.jks --v1-signing-enabled false \
   --v2-signing-enabled true --v3-signing-enabled true \
-  --out Sandbox_1.1.8-mod.apk out/aligned.apk
+  --out Sandbox_1.1.9-mod.apk out/aligned.apk
 ```
 
 签名私钥不在仓库里（避免任何人拿它做出能被你手机覆盖安装的包）。自己构建请换自己的 key，
