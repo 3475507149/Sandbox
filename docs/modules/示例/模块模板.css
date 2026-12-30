@@ -1,0 +1,25 @@
+/* 示例：myMod 的模块样式。类名统一用 mod-<模块id>- 前缀，避免冲突。
+   插入 assets/style.css 的“模块”样式段末尾即可。 */
+
+.mod-my-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 0 8px;
+  min-height: 28px;
+}
+.mod-my-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font: 500 11.5px ui-monospace, Menlo, Consolas, monospace;
+}
+.mod-my-chip span { color: var(--dim); font-size: 14px; line-height: 1; }
+.mod-my-chip:active { border-color: var(--bad); color: var(--bad); }
+.mod-my-empty { font-size: 11.5px; color: var(--dim); padding: 6px 0; }

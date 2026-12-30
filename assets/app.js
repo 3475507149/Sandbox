@@ -10,7 +10,7 @@ const TYPES = {
 
 const STATUS = { stopped: '已停止', starting: '启动中', running: '运行中', installing: '安装中', error: '异常' };
 
-const NAV = [
+const NAV_BASE = [
   { id: 'overview', label: '概览' },
   { id: 'server',   label: '服务' },
   { id: 'files',    label: '文件' },
@@ -18,7 +18,17 @@ const NAV = [
   { id: 'more',     label: '更多' }
 ];
 
-const NAV_ICO = { overview: 'grid', server: 'server', files: 'folder', console: 'terminal', more: 'moreV' };
+const NAV_ICO = { overview: 'grid', server: 'server', files: 'folder', console: 'terminal', modules: 'puzzle', more: 'moreV' };
+
+/* 已添加模块时，「模块」页签自动出现在「更多」前面 */
+function navItems() {
+  const items = [];
+  NAV_BASE.forEach(function (n) {
+    if (n.id === 'more' && installedModules().length) items.push({ id: 'modules', label: '模块' });
+    items.push(n);
+  });
+  return items;
+}
 
 const ICONS = {
   grid: '<rect x="3" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2.2"/>',
@@ -58,7 +68,8 @@ const ICONS = {
   send: '<path d="M4.5 11.5L20 4.5l-4.5 15.5-3.2-6.2z"/><path d="M12.3 13.8L20 4.5"/>',
   shield: '<path d="M12 3.2l7 2.6v5.6c0 4.2-2.8 7.4-7 9.4-4.2-2-7-5.2-7-9.4V5.8z"/>',
   layers: '<path d="M12 4l8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4"/><path d="M4 16l8 4 8-4"/>',
-  download: '<path d="M12 3.8v10.4"/><path d="M7.6 10l4.4 4.4L16.4 10"/><path d="M4.5 16.6v1.9c0 .9.7 1.6 1.6 1.6h11.8c.9 0 1.6-.7 1.6-1.6v-1.9"/>'
+  download: '<path d="M12 3.8v10.4"/><path d="M7.6 10l4.4 4.4L16.4 10"/><path d="M4.5 16.6v1.9c0 .9.7 1.6 1.6 1.6h11.8c.9 0 1.6-.7 1.6-1.6v-1.9"/>',
+  puzzle: '<path d="M10 4.5a2 2 0 1 1 4 0V6h3a1 1 0 0 1 1 1v3h-1.5a2 2 0 1 0 0 4H18v3a1 1 0 0 1-1 1h-3v-1.5a2 2 0 1 0-4 0V18H7a1 1 0 0 1-1-1v-3h1.5a2 2 0 1 0 0-4H6V7a1 1 0 0 1 1-1h3z"/>'
 };
 
 function icon(name, cls) {
@@ -337,7 +348,7 @@ function refreshKA() {
   if (r && r.ok) KA = r;
 }
 
-/* 1.0.7：检测到公网 IPv6 时，把还在走 Bore 中继的 MC 服务切成直连（只做一次） */
+/* 1.0.7：检测到公网 IPv6 时，把还在走中继的 MC 服务切成直连（只做一次） */
 function v6Migrate() {
   let done = false;
   try { done = localStorage.getItem('sb_v6_migrated') === '1'; } catch (e) { done = false; }
@@ -428,7 +439,9 @@ function renderAppbar(force) {
 function renderNav() {
   const el = $('tabbar');
   if (!el) return;
-  el.innerHTML = NAV.map(function (n) {
+  const items = navItems();
+  el.className = 'tabbar' + (items.length > 5 ? ' nav-many' : '');
+  el.innerHTML = items.map(function (n) {
     const dot = n.id === 'more' && UPD.latest && UPD.skipped !== UPD.latest.ver
       ? '<span class="tab-dot" aria-hidden="true"></span>' : '';
     return '<button class="tab' + (tab === n.id ? ' active' : '') + '" onclick="goTab(\'' + n.id + '\')">'
@@ -465,10 +478,12 @@ function renderView() {
       + '</div></div>';
     return;
   }
+  if (tab === 'modules' && !installedModules().length) { tab = 'more'; renderNav(); }
   if (tab === 'overview') v.innerHTML = overviewHtml(b);
   else if (tab === 'server') { v.innerHTML = serverHtml(b); afterServerRender(b); }
   else if (tab === 'files') { v.innerHTML = filesHtml(); loadFiles(filePath); }
   else if (tab === 'console') { v.innerHTML = consoleHtml(); openConsole(); }
+  else if (tab === 'modules') v.innerHTML = modulesHtml(b);
   else v.innerHTML = moreHtml(b);
 }
 
@@ -690,13 +705,13 @@ function tunnelSec(b, isMc) {
   const ipv6 = b.linkMode === 'ipv6';
   const fixed = b.linkMode === 'fixed';
   const sakura = b.linkMode === 'sakura';
-  const chipText = isMc ? (sakura ? 'TCP · SakuraFrp' : ipv6 ? 'TCP · IPv6' : 'TCP · Bore 中继') : (fixed ? 'HTTPS · 固定域名' : ipv6 ? 'IPv6 · 直连' : 'HTTPS · trycloudflare');
+  const chipText = isMc ? (sakura ? 'TCP · SakuraFrp' : ipv6 ? 'TCP · IPv6' : 'TCP · Pinggy 中继') : (fixed ? 'HTTPS · 固定域名' : ipv6 ? 'IPv6 · 直连' : 'HTTPS · trycloudflare');
   return '<div class="sec"><div class="sec-head"><span class="sec-title">公网访问</span>'
     + '<span class="field-hint" style="margin:0">' + chipText + '</span></div>'
     + '<div class="sec-body pad">'
     + '<div class="seg-row" style="margin-bottom:12px">'
     + (isMc
-        ? '<button class="seg' + (!ipv6 && !sakura ? ' on' : '') + '" onclick="setLinkMode(\'quick\')"><b>快速联机</b><span>Bore 中继</span></button>'
+        ? '<button class="seg' + (!ipv6 && !sakura ? ' on' : '') + '" onclick="setLinkMode(\'quick\')"><b>快速联机</b><span>Pinggy 中继</span></button>'
           + '<button class="seg' + (sakura ? ' on' : '') + '" onclick="setLinkMode(\'sakura\')"><b>SakuraFrp</b><span>需密钥</span></button>'
           + '<button class="seg' + (ipv6 ? ' on' : '') + '" onclick="setLinkMode(\'ipv6\')"><b>IPv6 直连</b><span>无需第三方</span></button>'
         : '<button class="seg' + (!fixed && !ipv6 ? ' on' : '') + '" onclick="setLinkMode(\'quick\')"><b>随机地址</b><span>免注册</span></button>'
@@ -725,6 +740,7 @@ function tunnelSec(b, isMc) {
     + '<button class="btn ghost" onclick="stopTunnel()">关闭</button>'
     + '</div>'
     + '<div class="field-hint" id="tunnelProgress" style="margin-top:9px">' + tunnelProgressText(b) + '</div>'
+    + (isMc && !sakura && !ipv6 ? '<div class="field-hint" style="margin-top:8px">免费中继由 Pinggy 提供，地址有效期约 60 分钟，到期会自动重连并更换地址。</div>' : '')
     + (fixed
       ? '<details class="cf-fixed" style="margin-top:12px" open><summary style="font-size:13px;font-weight:600;cursor:pointer">固定域名配置</summary>'
         + '<p class="field-hint" style="margin:8px 0">Cloudflare Zero Trust → 网络 → Tunnels → 创建隧道，公共主机名指向 <code>http://127.0.0.1:' + b.port + '</code>，再粘贴 Token 与域名。端口改动后需同步修改。</p>'
@@ -812,6 +828,7 @@ function updateLive() {
   if (tab === 'server' && b.publicUrl && !b.publicUrlStale && b.type !== 'mc' && !document.hidden) {
     if (Date.now() - lastProbe > 25000) { lastProbe = Date.now(); runProbe(); }
   }
+  if (tab === 'modules') updateModulesLive(b);
   if (tab === 'server' && b.publicUrl && b.publicUrlStale && b.status === 'running'
       && !b.tunnelRunning && !userStopped && Date.now() - lastHeal > 90000) {
     lastHeal = Date.now();
@@ -1022,7 +1039,10 @@ function loadOlderLogs() {
   const prevHeight = pre.scrollHeight;
   const prevTop = pre.scrollTop;
   const frag = document.createDocumentFragment();
-  older.forEach(function (l) { frag.appendChild(makeLogSpan(l)); });
+  older.forEach(function (l) {
+    frag.appendChild(makeLogSpan(l));
+    if (isMcStarted(l)) frag.appendChild(makeStartedSpan());
+  });
   pre.insertBefore(frag, pre.firstChild);
   pre.scrollTop = prevTop + (pre.scrollHeight - prevHeight);
   updateOlderBtn();
@@ -1038,6 +1058,19 @@ function consoleScroll() {
   if (!pre) return;
   logStick = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 60;
   if (pre.scrollTop < 30) loadOlderLogs();
+}
+
+/* 服务器完全启动（Minecraft 输出 Done）时，追加一行绿色提示 */
+function isMcStarted(l) {
+  return /\bDone \(\d+(?:[.,]\d+)?s\)!/.test(l);
+}
+
+function makeStartedSpan() {
+  const s = document.createElement('span');
+  s.className = 'ln-ok';
+  s.dataset.synthetic = '1';
+  s.textContent = '服务器启动成功！\n';
+  return s;
 }
 
 function makeLogSpan(l) {
@@ -1135,6 +1168,7 @@ function appendLogs(lines) {
       return;
     }
     frag.appendChild(span);
+    if (isMcStarted(l)) frag.appendChild(makeStartedSpan());
   });
   pre.appendChild(frag);
   while (pre.childNodes.length > 700) pre.removeChild(pre.firstChild);
@@ -1619,7 +1653,7 @@ function setLinkMode(mode) {
   if (tab === 'server') renderView();
   toast(mode === 'fixed' ? '已切换为固定域名，请填写 Token 与域名'
     : mode === 'ipv6' ? '已切换为 IPv6 直连'
-    : b.type === 'mc' ? '已切换为快速联机（Bore TCP）' : '已切换为随机地址');
+    : b.type === 'mc' ? '已切换为快速联机（Pinggy TCP）' : '已切换为随机地址');
   tick();
 }
 
@@ -3060,6 +3094,8 @@ function moreHtml(b) {
     + rowItem('external', '打开沙箱目录', '用 MT 管理器或文件管理器打开', 'openLocation()', 'chevRight')
     + '</div></div>'
 
+    + moduleSecHtml()
+
     + iconSecHtml()
 
     + '<div class="sec"><div class="sec-head"><span class="sec-title">工具</span></div>'
@@ -3102,6 +3138,375 @@ function moreHtml(b) {
 function kvLine(k, v) {
   return '<div class="row" style="justify-content:space-between;padding:6px 0;font-size:13px">'
     + '<span class="muted">' + esc(k) + '</span><span class="mono" style="font-size:12.5px">' + esc(v) + '</span></div>';
+}
+
+/* ================= 模块系统 ================= */
+
+const MODULES_KEY = 'sb_modules_v1';
+
+const MODULE_CATALOG = [
+  { id: 'status', name: '实时状态', icon: 'server', tag: '状态',
+    desc: '集中查看当前沙箱的运行状态、端口、内网与公网地址。' },
+  { id: 'quickcmd', name: '快捷指令', icon: 'terminal', tag: 'MC',
+    desc: '一键发送 Minecraft 常用控制台指令，也可以输入自定义指令。' },
+  { id: 'watch', name: '公网巡检', icon: 'wifi', tag: '网络',
+    desc: '定时检测公网地址的连通性与延迟，异常时一眼就能看到。' },
+  { id: 'notes', name: '沙箱备忘', icon: 'edit', tag: '工具',
+    desc: '为每个沙箱单独记下配置、账号提示或待办事项，自动保存。' }
+];
+
+let moduleWatch = { url: '', data: null, at: 0, busy: false };
+
+function moduleCatalogDef(id) {
+  for (let i = 0; i < MODULE_CATALOG.length; i++) {
+    if (MODULE_CATALOG[i].id === id) return MODULE_CATALOG[i];
+  }
+  return null;
+}
+
+function installedModules() {
+  let arr = [];
+  try { arr = JSON.parse(localStorage.getItem(MODULES_KEY) || '[]'); } catch (e) { arr = []; }
+  if (!Array.isArray(arr)) arr = [];
+  return arr.filter(function (m) {
+    if (!m || !m.id) return false;
+    if (m.custom) return true;
+    return !!moduleCatalogDef(m.id);
+  });
+}
+
+function moduleDef(m) {
+  if (m && m.custom) {
+    return { id: m.id, name: m.name || '自定义模块', icon: 'terminal', tag: '自定义',
+      desc: '自定义控制台指令模块', custom: true };
+  }
+  return (m && moduleCatalogDef(m.id)) ||
+    { id: m && m.id, name: '模块', icon: 'puzzle', tag: '', desc: '' };
+}
+
+function moduleIsOn(id) {
+  const list = installedModules();
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].id === id) return list[i].enabled !== false;
+  }
+  return false;
+}
+
+function commitModules(arr) {
+  try { localStorage.setItem(MODULES_KEY, JSON.stringify(arr)); } catch (e) { /* 忽略 */ }
+  renderNav();
+  if (tab === 'modules' || tab === 'more') renderView();
+}
+
+function moduleSecHtml() {
+  const n = installedModules().length;
+  return '<div class="sec"><div class="sec-head"><span class="sec-title">模块</span>'
+    + '<span class="field-hint" style="margin:0">' + (n ? '已添加 ' + n + ' 个' : '未添加') + '</span></div>'
+    + '<div class="sec-body">'
+    + (n ? rowItem('puzzle', '模块管理', '集中管理已添加的 ' + n + ' 个模块', 'goTab(\'modules\')', 'chevRight') : '')
+    + rowItem('plus', '添加模块', n ? '继续从模块库添加功能' : '加入后底部会出现「模块」入口', 'openModuleStore()', 'chevRight')
+    + '</div></div>';
+}
+
+function moduleStoreItemHtml(c) {
+  const added = installedModules().some(function (m) { return !m.custom && m.id === c.id; });
+  return '<button class="sheet-item mod-store-item" data-mod="' + esc(c.id) + '" onclick="addModule(this.getAttribute(\'data-mod\'))">'
+    + '<span class="si-ico">' + icon(c.icon) + '</span>'
+    + '<span class="si-main"><span class="si-title">' + esc(c.name) + '</span>'
+    + '<span class="si-desc">' + esc(c.desc) + '</span></span>'
+    + '<span class="mod-add-tag' + (added ? ' added' : '') + '">' + (added ? '已添加' : '添加') + '</span>'
+    + '</button>';
+}
+
+function moduleStoreListHtml() {
+  return MODULE_CATALOG.map(moduleStoreItemHtml).join('');
+}
+
+function refreshModuleStore() {
+  const el = $('moduleStoreList');
+  if (el) el.innerHTML = moduleStoreListHtml();
+}
+
+function openModuleStore() {
+  sheet('<div class="sheet-grip"></div>'
+    + '<div class="sheet-head"><div class="sheet-title">添加模块</div>'
+    + '<div class="sheet-sub">点一下即可加入。添加后底部导航会出现「模块」，可在里面启用、停用或移除。</div></div>'
+    + '<div class="sheet-list" id="moduleStoreList">' + moduleStoreListHtml() + '</div>'
+    + '<div class="mod-custom-box">'
+    + '<div class="mod-custom-title">自定义指令模块</div>'
+    + '<input id="modCustomName" type="text" placeholder="名称，如：清理掉落物">'
+    + '<input id="modCustomCmd" type="text" placeholder="控制台指令，如：kill @e[type=item]">'
+    + '<button class="btn block" onclick="addCustomModule()">' + icon('plus') + '添加自定义模块</button>'
+    + '<div class="field-hint">自定义模块点击卡片上的「执行」即可发送指令，适用于 Minecraft 服务端。</div>'
+    + '</div>'
+    + '<div class="sheet-foot"><button class="btn primary" onclick="closeModal()">完成</button></div>');
+}
+
+function addModule(id) {
+  const def = moduleCatalogDef(id);
+  if (!def) return;
+  const list = installedModules();
+  for (let i = 0; i < list.length; i++) {
+    if (!list[i].custom && list[i].id === id) {
+      toast('「' + def.name + '」已经在模块里了');
+      return;
+    }
+  }
+  list.push({ id: id, enabled: true, addedAt: Date.now() });
+  commitModules(list);
+  refreshModuleStore();
+  toast('已添加模块：' + def.name);
+}
+
+function addCustomModule() {
+  const nameEl = $('modCustomName');
+  const cmdEl = $('modCustomCmd');
+  const name = nameEl ? nameEl.value.trim() : '';
+  const cmd = cmdEl ? cmdEl.value.trim() : '';
+  if (!name) return toast('请填写模块名称');
+  if (!cmd) return toast('请填写要执行的指令');
+  const list = installedModules();
+  list.push({ id: 'custom_' + Date.now(), custom: true, name: name, cmd: cmd, enabled: true, addedAt: Date.now() });
+  commitModules(list);
+  if (nameEl) nameEl.value = '';
+  if (cmdEl) cmdEl.value = '';
+  refreshModuleStore();
+  toast('已添加自定义模块：' + name);
+}
+
+function toggleModule(id, on) {
+  const list = installedModules();
+  let target = null;
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].id === id) { list[i].enabled = !!on; target = list[i]; }
+  }
+  if (!target) return;
+  commitModules(list);
+  toast('「' + moduleDef(target).name + '」' + (on ? '已启用' : '已停用'));
+}
+
+function removeModule(id) {
+  const list = installedModules();
+  let target = null;
+  const rest = [];
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].id === id) target = list[i]; else rest.push(list[i]);
+  }
+  if (!target) return;
+  const d = moduleDef(target);
+  askConfirm('移除模块', '移除「' + d.name + '」后功能会隐藏，可随时在「添加模块」里重新加入。', function () {
+    commitModules(rest);
+    if (!rest.length && tab === 'modules') { tab = 'more'; renderNav(); renderView(); }
+    toast('已移除模块：' + d.name);
+  }, '确认移除');
+}
+
+function modulesHtml(b) {
+  const list = installedModules();
+  const cards = list.map(function (m) { return moduleCardHtml(m, b); }).join('');
+  return '<div class="page-title">模块</div>'
+    + '<div class="mod-intro">已添加 ' + list.length + ' 个模块 · 可随时启用、停用或移除。</div>'
+    + '<div class="sec"><div class="sec-head"><span class="sec-title">我的模块</span>'
+    + '<button class="btn sm ghost" onclick="openModuleStore()">' + icon('plus') + '添加</button></div>'
+    + '<div class="mod-list">' + (cards || '<div class="empty">还没有模块</div>') + '</div></div>'
+    + '<div class="field-hint" style="margin:10px 4px 0">模块作用于当前沙箱「' + esc(b.name) + '」；停用后功能保留，可随时重新开启。</div>';
+}
+
+function moduleCardHtml(m, b) {
+  const d = moduleDef(m);
+  const on = m.enabled !== false;
+  return '<div class="mod-card' + (on ? '' : ' off') + '">'
+    + '<div class="mod-top">'
+    + '<span class="mod-ico">' + icon(d.icon) + '</span>'
+    + '<span class="mod-main"><span class="mod-name">' + esc(d.name)
+    + (d.tag ? '<em>' + esc(d.tag) + '</em>' : '') + '</span>'
+    + '<span class="mod-desc">' + esc(d.desc) + '</span></span>'
+    + '<label class="mod-switch"><input type="checkbox"' + (on ? ' checked' : '')
+    + ' onchange="toggleModule(\'' + esc(m.id) + '\', this.checked)"><span></span></label>'
+    + '</div>'
+    + (on
+      ? '<div class="mod-body">' + moduleBodyHtml(m, d, b) + '</div>'
+      : '<div class="mod-off-note">已停用 · 功能不会运行</div>')
+    + '<div class="mod-foot"><button class="btn sm ghost" onclick="removeModule(\'' + esc(m.id) + '\')">'
+    + icon('trash') + '移除</button></div>'
+    + '</div>';
+}
+
+function moduleBodyHtml(m, d, b) {
+  if (m.custom) return moduleCustomBody(m);
+  if (d.id === 'status') return moduleStatusBody(b);
+  if (d.id === 'quickcmd') return moduleQuickCmdBody(b);
+  if (d.id === 'watch') return moduleWatchBody(b);
+  if (d.id === 'notes') return moduleNotesBody(b);
+  return '';
+}
+
+function moduleStatusBody(b) {
+  return '<div class="mod-kv"><span>运行状态</span><b id="modStStatus"><i class="dot ' + b.status + '"></i>' + statusText(b.status) + '</b></div>'
+    + '<div class="mod-kv"><span>服务类型</span><b>' + (TYPES[b.type] || TYPES.web).name + '</b></div>'
+    + '<div class="mod-kv"><span>监听端口</span><b id="modStPort">' + b.port + '</b></div>'
+    + '<div class="mod-kv"><span>内网地址</span><b id="modStLan">' + esc(b.lanUrl || '-') + '</b></div>'
+    + '<div class="mod-kv"><span>公网地址</span><b id="modStPub">' + esc(b.publicUrl || '未生成') + '</b></div>'
+    + '<div class="mod-kv"><span>' + (b.type === 'mc' ? '已装版本' : '应用模板') + '</span><b id="modStVer">' + esc(b.version || '-') + '</b></div>';
+}
+
+function moduleQuickCmdBody(b) {
+  if (b.type !== 'mc') {
+    return '<div class="mod-msg">快捷指令目前只支持 Minecraft 服务端；当前沙箱是' + (TYPES[b.type] || TYPES.web).name + '。</div>';
+  }
+  const cmds = [
+    ['保存世界', 'save-all'],
+    ['在线玩家', 'list'],
+    ['设为白天', 'time set day'],
+    ['设为晴天', 'weather clear'],
+    ['重载白名单', 'whitelist reload'],
+    ['自动保存开', 'save-on']
+  ];
+  const btns = cmds.map(function (c) {
+    return '<button class="btn ghost" data-mccmd="' + esc(c[1]) + '" onclick="sendMcCmd(this.getAttribute(\'data-mccmd\'))">' + esc(c[0]) + '</button>';
+  }).join('');
+  return '<div class="mod-cmd-grid">' + btns + '</div>'
+    + '<div class="mod-cmd-input"><input id="modCmdInput" type="text" placeholder="输入指令，如 say 大家好">'
+    + '<button class="btn sm primary" onclick="sendCustomMcCmd()">发送</button></div>'
+    + '<div class="mod-msg" id="modCmdHint">' + (b.status === 'running' ? '服务器运行中，指令会直接发送到控制台。' : '服务器未运行，启动后才能发送指令。') + '</div>';
+}
+
+function sendMcCmd(cmd) {
+  const b = box();
+  if (!b || b.type !== 'mc') return toast('仅支持 Minecraft 服务端');
+  if (b.status !== 'running') return toast('服务器未运行，无法发送指令');
+  const r = call('command', b.id, cmd);
+  if (!r || !r.ok) return toast((r && r.error) || '发送失败');
+  toast('已发送：' + cmd);
+}
+
+function sendCustomMcCmd() {
+  const el = $('modCmdInput');
+  if (!el) return;
+  const v = el.value.trim();
+  if (!v) return toast('请输入指令');
+  sendMcCmd(v);
+  el.value = '';
+}
+
+function moduleCustomBody(m) {
+  return '<div class="mod-custom-cmd">' + esc(m.cmd || '') + '</div>'
+    + '<div class="mod-actions"><button class="btn sm primary" data-modcmd="' + esc(m.cmd || '')
+    + '" onclick="sendMcCmd(this.getAttribute(\'data-modcmd\'))">' + icon('play') + '执行</button>'
+    + '<span class="field-hint">发送到 Minecraft 控制台</span></div>';
+}
+
+function moduleWatchBody(b) {
+  return '<div id="modWatchBox">' + moduleWatchHtml(b) + '</div>';
+}
+
+function moduleWatchHtml(b) {
+  if (!b.publicUrl) {
+    return '<div class="mod-msg">还没有公网地址。先在「服务 → 公网访问」生成地址。</div>';
+  }
+  const w = moduleWatch;
+  const same = w.url === b.publicUrl;
+  let state = '<span class="muted">尚未检测</span>';
+  if (b.publicUrlStale) state = '<span class="bad">地址已断开</span>';
+  else if (same && w.busy) state = '<span class="muted">检测中…</span>';
+  else if (same && w.data && w.data.ok) state = '<span class="ok">✓ 连通 · ' + (w.data.ms | 0) + 'ms</span>';
+  else if (same && w.data) state = '<span class="bad">✕ ' + esc(w.data.error || '连不上') + '</span>';
+  return '<div class="mod-kv"><span>当前地址</span><b>' + esc(b.publicUrl) + '</b></div>'
+    + '<div class="mod-kv"><span>检测结果</span><b id="modWatchState">' + state + '</b></div>'
+    + '<div class="mod-actions"><button class="btn sm" onclick="runModuleWatch()">立即检测</button>'
+    + '<span class="field-hint" id="modWatchAt">' + moduleWatchAtText() + '</span></div>';
+}
+
+function moduleWatchAtText() {
+  if (!moduleWatch.at) return '开启后每 60 秒自动检测一次';
+  return '上次检测 ' + timeAgo(moduleWatch.at);
+}
+
+function timeAgo(t) {
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if (s < 60) return s + ' 秒前';
+  if (s < 3600) return Math.floor(s / 60) + ' 分钟前';
+  return Math.floor(s / 3600) + ' 小时前';
+}
+
+function refreshModuleWatch(b) {
+  const el = $('modWatchBox');
+  if (!el || !b) return;
+  el.innerHTML = moduleWatchHtml(b);
+}
+
+function runModuleWatch(silent) {
+  const b = box();
+  if (!b) return;
+  if (!b.publicUrl) { if (!silent) toast('还没有公网地址'); return; }
+  if (moduleWatch.busy) { if (!silent) toast('正在检测中…'); return; }
+  if (probeBusy) { if (!silent) toast('探测进行中，请稍候'); return; }
+  moduleWatch.url = b.publicUrl;
+  moduleWatch.busy = true;
+  moduleWatch.data = null;
+  if (tab === 'modules') refreshModuleWatch(b);
+  probeUrl(b.publicUrl, function (st) {
+    moduleWatch.busy = false;
+    moduleWatch.at = Date.now();
+    moduleWatch.data = st;
+    const cur = box();
+    if (cur && cur.publicUrl === moduleWatch.url && tab === 'modules') refreshModuleWatch(cur);
+  });
+}
+
+function moduleNotesBody(b) {
+  let v = '';
+  try { v = localStorage.getItem('sb_mod_note_' + b.id) || ''; } catch (e) { v = ''; }
+  return '<textarea id="modNoteInput" class="mod-note" placeholder="记录这个沙箱的配置、账号提示或待办…" oninput="saveModuleNote(true)">'
+    + esc(v) + '</textarea>'
+    + '<div class="mod-actions"><button class="btn sm primary" onclick="saveModuleNote(false)">保存</button>'
+    + '<span class="field-hint" id="modNoteHint">按沙箱分别保存，输入时自动存草稿</span></div>';
+}
+
+function saveModuleNote(silent) {
+  const b = box();
+  const el = $('modNoteInput');
+  if (!b || !el) return;
+  try { localStorage.setItem('sb_mod_note_' + b.id, el.value); } catch (e) { /* 忽略 */ }
+  const hint = $('modNoteHint');
+  if (hint) hint.textContent = '已保存 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  if (!silent) toast('备忘已保存');
+}
+
+function updateModulesLive(b) {
+  if (!b) return;
+  const st = $('modStStatus');
+  if (st) st.innerHTML = '<i class="dot ' + b.status + '"></i>' + statusText(b.status);
+  const port = $('modStPort');
+  if (port) port.textContent = b.port;
+  const lan = $('modStLan');
+  if (lan) lan.textContent = b.lanUrl || '-';
+  const pub = $('modStPub');
+  if (pub) pub.textContent = b.publicUrl || '未生成';
+  const ver = $('modStVer');
+  if (ver) ver.textContent = b.version || '-';
+  const hint = $('modCmdHint');
+  if (hint) hint.textContent = b.status === 'running' ? '服务器运行中，指令会直接发送到控制台。' : '服务器未运行，启动后才能发送指令。';
+
+  if (!moduleIsOn('watch')) return;
+  const wbox = $('modWatchBox');
+  if (!wbox) return;
+  if (!b.publicUrl) {
+    if (moduleWatch.url) moduleWatch = { url: '', data: null, at: 0, busy: false };
+    wbox.innerHTML = moduleWatchHtml(b);
+    return;
+  }
+  if (moduleWatch.url !== b.publicUrl) {
+    moduleWatch = { url: b.publicUrl, data: null, at: 0, busy: false };
+    refreshModuleWatch(b);
+  } else {
+    const at = $('modWatchAt');
+    if (at) at.textContent = moduleWatch.busy ? '正在检测…' : moduleWatchAtText();
+  }
+  if (!moduleWatch.busy && !probeBusy && b.publicUrl && !b.publicUrlStale
+      && Date.now() - moduleWatch.at > 60000) {
+    runModuleWatch(true);
+  }
 }
 
 /* ================= 面板 / 弹窗 ================= */
@@ -3150,11 +3555,11 @@ function __promptOk() {
   if (cb) cb(v);
 }
 
-function askConfirm(title, text, cb) {
+function askConfirm(title, text, cb, okLabel) {
   confirmCb = cb;
   showModal('<h3>' + esc(title) + '</h3><div class="sub">' + esc(text) + '</div>'
     + '<div class="modal-actions"><button class="btn ghost" onclick="closeModal()">取消</button>'
-    + '<button class="btn danger" onclick="__confirmOk()">确认删除</button></div>');
+    + '<button class="btn danger" onclick="__confirmOk()">' + esc(okLabel || '确认删除') + '</button></div>');
 }
 
 function __confirmOk() {
@@ -3317,7 +3722,7 @@ function tutorialHtml() {
     + '请完成授权（通知 + 电池优化白名单），并在「更多 → 后台保活」开启开机自启；'
     + '部分厂商的省电策略仍可能回收，需在系统设置里额外允许「自启动 / 后台运行」。</p>'
     + '<p><b>Q：公网链接会丢失吗？</b><br>链接生成后立即写入沙箱配置，切后台、界面重建都不会丢。'
-    + 'Cloudflare 随机地址在进程被杀后无法保留，重新生成会得到新地址；Bore 中继使用固定端口，可按原端口恢复。</p>'
+    + 'Cloudflare 随机地址在进程被杀后无法保留，重新生成会得到新地址；快速联机走 Pinggy 中继，地址有效期约 60 分钟，到期会自动重连并更换地址。</p>'
     + '<p><b>Q：卸载应用文件会保留吗？</b><br>不会，所有沙箱文件都在应用私有目录，卸载会一并删除。</p>'
     + '<p><b>Q：网站打开是 404？</b><br>确认目录里存在 <code>index.html</code>，或直接在地址后访问具体文件名。</p>'
     + '<p><b>Q：Minecraft 启动失败？</b><br>先看「终端」日志。首次启动需要安装 Alpine Linux 和对应 OpenJDK，下载失败可检查网络后重试。'
@@ -3333,7 +3738,7 @@ const UPDATE_REPO = '3475507149/Sandbox';
 const UPDATE_API = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
 const UPDATE_PAGE = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
 const UPD_SKIP_KEY = 'sb_upd_skip';
-const APP_VERSION_FALLBACK = '1.1.9';
+const APP_VERSION_FALLBACK = '1.1.11';
 
 let UPD = {
   checking: false,
@@ -3707,25 +4112,36 @@ function renderV6Check(st) {
     + '<span class="q-kind">本机回环</span>';
 }
 
-function runProbe() {
-  const b = box();
-  if (!b || !b.publicUrl || probeBusy) return;
+/* 统一的异步探测入口：一次只跑一个，完成后回调结果 */
+function probeUrl(url, cb) {
+  if (probeBusy) return false;
   probeBusy = true;
-  renderQuality(null);
-  const r0 = call('probe', b.publicUrl);
-  if (!r0 || !r0.ok) { probeBusy = false; return; }
+  const r0 = call('probe', url);
+  if (!r0 || !r0.ok) {
+    probeBusy = false;
+    cb({ ok: false, error: (r0 && r0.error) || '启动探测失败' });
+    return false;
+  }
   let n = 0;
   const timer = setInterval(function () {
     n++;
     const r = call('probeResult');
     if (r && r.state === 'done') {
       clearInterval(timer); probeBusy = false;
-      renderQuality(r.data || { ok: false, error: '无结果' });
-    } else if (n > 30) {
+      cb(r.data || { ok: false, error: '无结果' });
+    } else if (n > 60) {
       clearInterval(timer); probeBusy = false;
-      renderQuality({ ok: false, error: '探测超时' });
+      cb({ ok: false, error: '探测超时' });
     }
   }, 250);
+  return true;
+}
+
+function runProbe() {
+  const b = box();
+  if (!b || !b.publicUrl || probeBusy) return;
+  renderQuality(null);
+  probeUrl(b.publicUrl, function (st) { renderQuality(st); });
 }
 
 /* ================= 我的世界指令大全 ================= */

@@ -1,0 +1,24 @@
+/* 白名单管家 · 模块样式。插入 assets/style.css 的“模块”样式段末尾。 */
+
+.mod-wl-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 0 8px;
+  min-height: 28px;
+}
+.mod-wl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font: 500 11.5px ui-monospace, Menlo, Consolas, monospace;
+}
+.mod-wl-chip span { color: var(--dim); font-size: 14px; line-height: 1; }
+.mod-wl-chip:active { border-color: var(--bad); color: var(--bad); }
+.mod-wl-empty { font-size: 11.5px; color: var(--dim); padding: 6px 0; }

@@ -1,0 +1,101 @@
+/* Sandbox 1.1.11 · 模块样式源码摘录（只读参考，来源 assets/style.css） */
+
+/* ---------------- 模块 ---------------- */
+.tabbar.nav-many .tab { padding-top: 5px; gap: 2px; }
+.tabbar.nav-many .tab-ico { height: 20px; }
+.tabbar.nav-many .tab-ico svg { width: 20px; height: 20px; }
+.tabbar.nav-many .tab-label { font-size: 10px; }
+
+.mod-intro { font-size: 12px; color: var(--muted); margin: 0 4px; line-height: 1.55; }
+.mod-list { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.mod-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.mod-card.off { opacity: .74; }
+.mod-top { display: flex; align-items: center; gap: 10px; padding: 12px; }
+.mod-ico {
+  width: 38px; height: 38px; flex: 0 0 auto;
+  border-radius: 12px;
+  display: grid; place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent-2);
+  border: 1px solid var(--accent-line);
+}
+.mod-ico svg { width: 19px; height: 19px; }
+.mod-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mod-name { font-size: 13.5px; font-weight: 650; display: flex; align-items: center; gap: 6px; }
+.mod-name em {
+  font-style: normal; font-size: 9.5px; font-weight: 700;
+  color: var(--accent-2); background: var(--accent-soft);
+  border: 1px solid var(--accent-line); padding: 1px 5px; border-radius: 5px;
+}
+.mod-desc { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+.mod-switch { position: relative; width: 42px; height: 24px; flex: 0 0 auto; display: block; }
+.mod-switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; z-index: 2; }
+.mod-switch span {
+  position: absolute; inset: 0; border-radius: 999px;
+  background: var(--surface-3); border: 1px solid var(--line-2);
+  transition: background .18s;
+}
+.mod-switch span::after {
+  content: ""; position: absolute; left: 2px; top: 2px;
+  width: 18px; height: 18px; border-radius: 50%;
+  background: var(--muted); transition: transform .18s, background .18s;
+}
+.mod-switch input:checked + span { background: var(--accent); border-color: transparent; }
+.mod-switch input:checked + span::after { transform: translateX(18px); background: #140f2e; }
+.mod-body { border-top: 1px solid var(--line); padding: 10px 12px 4px; }
+.mod-off-note { border-top: 1px solid var(--line); padding: 9px 12px; font-size: 11.5px; color: var(--dim); }
+.mod-kv { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 5px 0; font-size: 12px; }
+.mod-kv span { color: var(--muted); flex: 0 0 auto; }
+.mod-kv b { font-weight: 550; text-align: right; word-break: break-all; font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; }
+.mod-kv b .dot { margin-right: 5px; display: inline-block; }
+.mod-msg { font-size: 11.5px; color: var(--muted); line-height: 1.55; padding: 4px 0 8px; }
+.mod-cmd-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; margin: 4px 0 8px; }
+.mod-cmd-grid .btn { width: 100%; height: 34px; font-size: 12px; padding: 0 6px; }
+.mod-cmd-input { display: flex; gap: 6px; margin-bottom: 2px; }
+.mod-cmd-input input {
+  flex: 1; min-width: 0; height: 34px; padding: 0 10px;
+  border-radius: 10px; background: var(--bg-soft); border: 1px solid var(--line);
+  font-size: 12px; outline: none;
+}
+.mod-cmd-input input:focus { border-color: var(--accent-line); }
+.mod-cmd-input .btn { height: 34px; flex: 0 0 auto; }
+.mod-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 6px; }
+.mod-actions .field-hint { margin: 0; }
+.mod-foot { display: flex; justify-content: flex-end; border-top: 1px dashed var(--line); padding: 6px 10px 6px 12px; }
+.mod-foot .btn { color: var(--dim); }
+.mod-foot .btn:active { color: var(--bad); background: var(--bad-soft); }
+.mod-note {
+  width: 100%; min-height: 92px; resize: vertical;
+  border-radius: 11px; border: 1px solid var(--line);
+  background: var(--bg-soft); padding: 9px 10px;
+  font-size: 12.5px; line-height: 1.55; outline: none;
+}
+.mod-note:focus { border-color: var(--accent-line); }
+.mod-custom-cmd {
+  background: var(--bg-soft); border: 1px solid var(--line); border-radius: 10px;
+  padding: 8px 10px; font-family: ui-monospace, Menlo, monospace;
+  font-size: 11.5px; color: var(--ok); word-break: break-all; margin: 2px 0 4px;
+}
+.mod-custom-box {
+  margin-top: 12px; padding: 12px;
+  border: 1px dashed var(--line-2); border-radius: 14px; background: var(--bg-soft);
+}
+.mod-custom-title { font-size: 12px; font-weight: 650; color: var(--muted); margin-bottom: 8px; }
+.mod-custom-box input {
+  width: 100%; height: 38px; padding: 0 11px; border-radius: 10px;
+  background: var(--bg); border: 1px solid var(--line);
+  margin-bottom: 8px; font-size: 12.5px; outline: none;
+}
+.mod-custom-box input:focus { border-color: var(--accent-line); }
+.mod-add-tag {
+  font-size: 10.5px; font-weight: 650; color: var(--accent-2);
+  background: var(--accent-soft); border: 1px solid var(--accent-line);
+  border-radius: 999px; padding: 3px 8px; flex: 0 0 auto;
+}
+.mod-add-tag.added { color: var(--dim); background: var(--surface-2); border-color: var(--line); }
+.mod-store-item .si-ico { color: var(--accent-2); }

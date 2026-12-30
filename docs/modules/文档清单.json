@@ -1,0 +1,102 @@
+{
+  "name": "Sandbox 模块系统设计文档",
+  "version": "1.1.11",
+  "package": "com.nebula.sandbox",
+  "androidVersionCode": 22,
+  "generated": "2026-12-30",
+  "entry": "README.md",
+  "summary": "Sandbox 模块系统的设计、数据结构、开发步骤、自定义指令模块、原生扩展、测试构建与完整示例。",
+  "fileCount": 18,
+  "files": [
+    {
+      "path": "01-设计总览.md",
+      "size": 11668,
+      "sha256": "e58a7a43c6f0e49e14db5d3b144d47bf14d778b5a1ff9011c0060ce665817deb"
+    },
+    {
+      "path": "02-数据与接口.md",
+      "size": 15160,
+      "sha256": "2bd0ac4e8795132cc024f4edc39e20b897b346ea6d4efd2d1b7ba5b32842d74f"
+    },
+    {
+      "path": "03-制作内置模块.md",
+      "size": 10435,
+      "sha256": "7492e1d271a71fd97e9b450f03643d152c5e989eac21257371831ec40bcf9ef0"
+    },
+    {
+      "path": "04-自定义指令模块.md",
+      "size": 4584,
+      "sha256": "436aa94c2f64562c368de7735954c526279cd653111b9b943c1be5ec25d1aa6d"
+    },
+    {
+      "path": "05-进阶-原生能力.md",
+      "size": 8491,
+      "sha256": "088765dcba966acfeed2d8f04bd8f434437bf7ee06ee256da9a94d64cf0d509b"
+    },
+    {
+      "path": "06-测试构建与发布.md",
+      "size": 7455,
+      "sha256": "96c5b2b7e053cd4aaa337a15174e18336dbea9f313eea5866820cc7283a30982"
+    },
+    {
+      "path": "README.md",
+      "size": 5583,
+      "sha256": "1721a7263c392cefadede51e4f45428f09a049704aec293a0bd37d3576f614dd"
+    },
+    {
+      "path": "参考源码/1.1.11-module-part.css",
+      "size": 5217,
+      "sha256": "f11e58c9c5929ee4f8e4ea19c5327cb4e782f5d53d2fd80d8697400080b7d8bb"
+    },
+    {
+      "path": "参考源码/1.1.11-module-part.js",
+      "size": 16328,
+      "sha256": "107dd82d8bd9a9c055eed85da338f65a960bc674a67559d543d96af5fa9873f7"
+    },
+    {
+      "path": "参考源码/1.1.11-模块冒烟测试.js",
+      "size": 5360,
+      "sha256": "c229bc63bf15292e504a4aa4dcbf1cdb5c3a3331cba5e763c2e90b6cf9861c8e"
+    },
+    {
+      "path": "图片/架构.svg",
+      "size": 7366,
+      "sha256": "a006b9ecbfb6d719ea941d9098d3003e5f310832fbb01d6cc6424a12aab4cb5a"
+    },
+    {
+      "path": "图片/生命周期.svg",
+      "size": 5531,
+      "sha256": "6957f991e5a1dd5c2e6a3d4dac490730fd3a34638c71fae26a7f424e3d1f047f"
+    },
+    {
+      "path": "示例/模块模板.css",
+      "size": 764,
+      "sha256": "c8b6496c79b67d123a17eaebac10bcac69a2620d8ed18584b0660548cb3f6216"
+    },
+    {
+      "path": "示例/模块模板.js",
+      "size": 2306,
+      "sha256": "99f53ea5c909f6b306662cc6778f7ddb39a553a6a02b889e7d508e5615339b3c"
+    },
+    {
+      "path": "示例/白名单管家-实现代码.js",
+      "size": 4695,
+      "sha256": "ea5797c6070c39f03fad51365e143b81819300a5fdcbd554a6df46b99127c386"
+    },
+    {
+      "path": "示例/白名单管家-接入步骤.md",
+      "size": 5846,
+      "sha256": "9a6fe41e4318daf286c9a7b3d18a621bcf5ef1ae72b739baed068ad0ba6d9c5e"
+    },
+    {
+      "path": "示例/白名单管家-样式.css",
+      "size": 699,
+      "sha256": "a794227885f095515c37075b0f48655c7a373f29e197259d45ee58cda89e2627"
+    },
+    {
+      "path": "示例/白名单管家-测试.js",
+      "size": 5316,
+      "sha256": "5beee75773f4890b710faa6ca4f95d729a93dda5c1c6a3c589b3b0228c3f6bb0"
+    }
+  ]
+}
