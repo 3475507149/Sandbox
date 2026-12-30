@@ -1,21 +1,16 @@
 /*
- * 新内置模块的最小模板（Sandbox 1.1.11）
+ * 新内置模块的最小模板（Sandbox 1.1.13）
  *
  * 使用方式：
- *   1. 在 MODULE_CATALOG 末尾加入目录项；
+ *   1. 在 MODULE_CATALOG 末尾加入目录项，并把 body 指向 moduleMyBody；
  *   2. 把下面的 moduleMyBody() 追加到 moduleNotesBody 之后；
- *   3. 在 moduleBodyHtml() 增加分发；
- *   4. 需要样式时参考“模块模板.css”。
+ *   3. 需要样式时参考“模块模板.css”。
  * 本文件中的函数名、id、CSS 前缀都带 my，实际复制时替换成自己的名字。
  */
 
 /* ===== 第 1 步：加进 MODULE_CATALOG =====
   { id: 'my', name: '我的模块', icon: 'puzzle', tag: '工具',
-    desc: '一句话说明这个模块能做什么。' },
-*/
-
-/* ===== 第 3 步：在 moduleBodyHtml() 里加一行 =====
-  if (d.id === 'my') return moduleMyBody(b);
+    desc: '一句话说明这个模块能做什么。', body: moduleMyBody },
 */
 
 /* ===== 模块主体：只负责返回 HTML ===== */

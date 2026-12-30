@@ -32,16 +32,16 @@
     <circle cx="56" cy="116" r="10" class="num-bg"/><text x="52" y="120" class="num">1</text>
     <text x="74" y="121" class="st">添加模块</text>
     <text x="52" y="145" class="sl">openModuleStore()</text>
-    <text x="52" y="163" class="sl">模块库 / 自定义指令</text>
-    <text x="52" y="181" class="sl">模块库或自定义指令</text>
+    <text x="52" y="163" class="sl">模块库 / 选择模块文件</text>
+    <text x="52" y="181" class="sl">或粘贴模块代码</text>
   </g>
   <g filter="url(#sh)">
     <rect x="244" y="96" width="184" height="96" rx="14" class="step"/>
     <circle cx="264" cy="116" r="10" class="num-bg"/><text x="260" y="120" class="num">2</text>
     <text x="282" y="121" class="st">写入安装状态</text>
     <text x="260" y="145" class="sl">sb_modules_v1</text>
-    <text x="260" y="163" class="sl">去重内置 id</text>
-    <text x="260" y="181" class="sl">自定义 id：custom_时间戳</text>
+    <text x="260" y="163" class="sl">信息直接从模块提取</text>
+    <text x="260" y="181" class="sl">导入 id：imp_时间戳</text>
   </g>
   <g filter="url(#sh)">
     <rect x="452" y="96" width="184" height="96" rx="14" class="step"/>

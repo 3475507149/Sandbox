@@ -2,25 +2,25 @@
 
 星盒沙箱（包名 `com.nebula.sandbox`）的**界面重做 + 功能增强版**。
 
-> 当前发布版本：**1.1.11**（`versionCode 22`）
+> 当前发布版本：**1.1.15**（`versionCode 26`）
 > 本仓库只维护当前版本，旧版本不再分发。
 
 ## 下载
 
 | 文件 | 适用 |
 | --- | --- |
-| [Sandbox_1.1.11-mod.apk](https://github.com/3475507149/Sandbox/releases/latest/download/Sandbox_1.1.11-mod.apk) | Android 7.0 及以上 |
+| [Sandbox_1.1.15-mod.apk](https://github.com/3475507149/Sandbox/releases/latest/download/Sandbox_1.1.15-mod.apk) | Android 7.0 及以上 |
 | [模块系统设计文档](docs/modules/README.md) | 在线浏览 |
-| [模块系统文档 zip](https://github.com/3475507149/Sandbox/releases/latest/download/Sandbox-Module-Docs-1.1.11.zip) | 下载离线包 |
+| [模块系统文档 zip](https://github.com/3475507149/Sandbox/releases/latest/download/Sandbox-Module-Docs-1.1.15.zip) | 下载离线包 |
 
-- APK SHA-256：`b1b08086fe2f40ebbc5092f96133b28f5ef2525f0f9c9ae3c4c86901df3d0e9e`
-- 文档包 SHA-256：`e9ec6f895771c0d093a5a0f73d58a20e655039e1b3ffe6e00c6c1d2062d0cc05`
+- APK SHA-256：`d4270425efdd6329bfb0dc1f6f482b8e511e9db9764e802fc70002d8dd27d2b1`
+- 文档包 SHA-256：`1ce58a6556f9a0f2d3904b01d43ae3872a2cd29d164cb097c9ec6304bd80da23`
 - 签名证书 SHA-256：`36178baaeb6c95b508a46bdf11fb51cda3420a72fe425c350c66c695a34fba6b`
 
 装之前可以先核对一下签名，确认不是别人二次打包的：
 
 ```bash
-apksigner verify --print-certs Sandbox_1.1.11-mod.apk
+apksigner verify --print-certs Sandbox_1.1.15-mod.apk
 ```
 
 ## 安装
@@ -31,65 +31,26 @@ apksigner verify --print-certs Sandbox_1.1.11-mod.apk
 
 ## 本版更新
 
-### 测速 / 自检修复
+### 陶瓦联机位置调整（1.1.15）
 
-- 修复端口自检、网页质量检测和 Minecraft 延迟检测全部失败的问题。
-- 原因是探测类缺少内部线程类，调用时直接抛出 `NoClassDefFoundError`；现已补回并验证。
-- 探测等待上限延长到 15 秒，网络较慢时也能等到结果，不会过早判超时。
+- 陶瓦联机组件移到「我的世界服务器 → 服务设置 → 公网访问」区域最下方，快速联机 / SakuraFrp / IPv6 面板、生成按钮和说明保持在上方。
+- 陶瓦联机功能不变：服务器运行时可生成邀请码、复制、重新生成和关闭房间。
 
-### 模块系统
+### 陶瓦联机支持（1.1.14）
 
-- 「更多」页新增「模块」区域，可以打开模块库添加功能，也可以填写名称和指令添加**自定义指令模块**。
-- 只要添加过任意模块，底部导航就会在「更多」前多出「模块」按钮；全部移除后自动隐藏。
-- 「模块」页集中管理：启用 / 停用、移除、继续添加。
-- 内置模块：
-  - **实时状态**：运行状态、端口、内网和公网地址、已装版本。
-  - **快捷指令**：Minecraft 常用指令一键发送，也支持输入任意控制台指令。
-  - **公网巡检**：检测公网地址连通性和延迟，支持每 60 秒自动检测。
-  - **沙箱备忘**：每个沙箱单独保存一份备忘录，输入时自动保存。
-- 自定义指令模块：添加后点卡片上的「执行」，即可把指令发送到当前 Minecraft 服务端。
-- 完整设计和制作说明见 [模块系统设计文档](docs/modules/README.md)，包内附架构图、完整示例和测试脚本。
+- 新增陶瓦联机原生支持：内置陶瓦原生库、VPN 服务和 `window.Terracotta` 桥接，可生成邀请码、复制、重新生成和关闭房间。
+- 局域网广播补充 `[MOTD]`，陶瓦扫描器可以识别沙箱的 Minecraft 服务端端口。
+- 陶瓦联机需要另行导入陶瓦联机模块，本次上传不包含该模块文件。
 
-### 快速联机
+### 导入模块（1.1.13）
 
-- 快速联机改用 **Pinggy** 免费 TCP 中继，不依赖已下线的公共 Bore 服务器。
-- App 内嵌轻量 SSH 客户端，直接连接 `a.pinggy.io:443` 建立反向隧道，不需要账号、密钥或额外组件。
-- 地址形如 `xxxx-xx-xx-xx-xx.run.pinggy-free.link:45255`，Minecraft「添加服务器」直接填 `域名:端口`。
-- 免费中继地址有效期约 60 分钟；到期或掉线后会自动重连并更新地址。
-- 只使用 Android 7 及以上系统自带的加密算法，不依赖额外库。
+- 支持直接选择 `.js` 模块文件或粘贴模块代码，自动提取名称、图标、标签、说明和指令。
+- 支持单个模块、数组批量导入，最多 20 个，重复模块自动跳过；只解析数据，不执行脚本。
+- 旧版自定义指令模块和 1.1.12 导入模块继续兼容。
 
-### IPv6 直连
+### 导入指令模块（1.1.12）
 
-- IPv6 直连需要当前网络拿到全局 IPv6 地址；当前 Wi-Fi 没有检测到全局 IPv6 时生成不了地址属于正常现象。
-- 失败提示里会建议改用快速联机（Pinggy 中继），并在网络就绪后自动更新地址。
-
-### 终端
-
-- Minecraft 服务端完全启动、日志输出 `Done (x.xxx s)!` 后，终端会追加一行绿色提示：**服务器启动成功！**
-- 重新打开终端拉取历史日志时也会显示这一行。
-
-### 界面与更新
-
-- 整套界面重做，深色科技感风格，不是原版换皮。
-- 应用名 **Sandbox**，默认图标「节点」；图标可以在「更多」里自己换。
-- 启动时自动检查 GitHub 新版本，有更新会弹窗询问；「更多」页也有「检查更新」入口。
-- 更新包由系统下载器下载到手机下载目录，界面显示 `已下载 / 总大小` 和百分比，下载完点「立即安装」拉起安装器。
-- 支持「跳过此版本」；检查失败不打扰使用，手动检查会给出失败原因。
-
-### 文件
-
-- 文件「打开位置」按系统版本处理：Android 11 以下直接打开真实目录；11 及以上有 Shizuku 就调起，没有就发起请求。
-- 文件菜单支持**下载文件**（文件夹不行），显示 `已下载/总大小` 进度。
-- 导出文件采用三段式：有存储权限直接复制；没有就走系统下载目录接口（MediaStore，不需要权限）；都不行才申请权限。
-- 导出位置：`Download/Sandbox/<沙箱名>/<相对路径>`。
-
-### 联机与模组
-
-- SakuraFrp 密钥联机、IPv6 直连、公网入口，以及地址不确定时的「盲开」。
-- 下载服务器版本时可选择模组加载器。
-- 模组搜索支持中英文关键词，可一次选中多个添加到服务器。
-- 支持把本地模组文件导入沙箱。
-- 模组卡片标出前置模组和冲突提示；世界文件和模组文件夹地址可直接查看、复制。
+- 「添加模块」改为导入模块，支持单条指令或多按钮指令，并校验重复和格式。
 
 ## 文件保存在哪
 
@@ -116,7 +77,7 @@ apktool b dec -o out/unsigned.apk
 zipalign -p -f 4 out/unsigned.apk out/aligned.apk
 apksigner sign --ks your.jks --v1-signing-enabled false \
   --v2-signing-enabled true --v3-signing-enabled true \
-  --out Sandbox_1.1.11-mod.apk out/aligned.apk
+  --out Sandbox_1.1.15-mod.apk out/aligned.apk
 ```
 
 签名私钥不在仓库里。自己构建请换用自己的 key；签名不同，只能卸载重装。
@@ -128,7 +89,7 @@ apksigner sign --ks your.jks --v1-signing-enabled false \
 - 设计总览、生命周期与界面规则
 - `sb_modules_v1` 数据结构、模块 API 和 DOM 约定
 - 新增内置模块的分步教程
-- 自定义指令模块用法
+- 模块文件格式、导入流程与提取规则
 - 原生能力扩展、测试构建和常见故障
 
-离线包见 [Sandbox模块系统设计文档_1.1.11.zip](docs/Sandbox模块系统设计文档_1.1.11.zip)。
+离线包见 [Sandbox模块系统设计文档_1.1.15.zip](docs/Sandbox模块系统设计文档_1.1.15.zip)。

@@ -25,7 +25,7 @@
 
   <rect width="1040" height="660" fill="#FFFFFF"/>
   <text x="36" y="42" class="title">Sandbox 模块系统架构</text>
-  <text x="36" y="66" class="sub">模块 = 目录元数据 + 安装状态 + 渲染函数 + 可选的实时刷新；界面与逻辑都运行在 WebView 中</text>
+  <text x="36" y="66" class="sub">模块 = 自带元数据与 body 的模块对象 + 安装状态；导入时从模块文件提取数据，所有界面都在 WebView 中</text>
 
   <!-- Layer 1 -->
   <rect x="36" y="88" width="968" height="164" rx="18" class="layer"/>
@@ -57,7 +57,7 @@
     <text x="777" y="155" class="box-title">添加模块弹窗</text>
     <text x="777" y="178" class="box-line">openModuleStore()</text>
     <text x="777" y="198" class="box-line">模块库列表</text>
-    <text x="777" y="216" class="box-line">＋ 自定义指令表单</text>
+    <text x="777" y="216" class="box-line">＋ 选择 .js 模块文件</text>
   </g>
 
   <path d="M468,252 L468,272 L556,272 L556,286" class="arrow" marker-end="url(#arrowHead)"/>
@@ -71,19 +71,19 @@
     <rect x="56" y="328" width="215" height="88" rx="14" class="box-accent"/>
     <text x="72" y="353" class="box-title">模块目录</text>
     <text x="72" y="375" class="box-line mono">MODULE_CATALOG</text>
-    <text x="72" y="395" class="box-line">id · name · icon · tag · desc</text>
+    <text x="72" y="395" class="box-line">id · name · icon · tag · desc · body</text>
   </g>
   <g filter="url(#shadow)">
     <rect x="291" y="328" width="215" height="88" rx="14" class="box-accent"/>
     <text x="307" y="353" class="box-title">安装状态</text>
     <text x="307" y="375" class="box-line mono">localStorage: sb_modules_v1</text>
-    <text x="307" y="395" class="box-line">{ id, enabled, addedAt, custom… }</text>
+    <text x="307" y="395" class="box-line">{ id, enabled, addedAt, 提取数据… }</text>
   </g>
   <g filter="url(#shadow)">
     <rect x="526" y="328" width="215" height="88" rx="14" class="box-accent"/>
-    <text x="542" y="353" class="box-title">主体分发</text>
+    <text x="542" y="353" class="box-title">主体渲染</text>
     <text x="542" y="375" class="box-line mono">moduleBodyHtml(m, d, b)</text>
-    <text x="542" y="395" class="box-line">按 id 选择 moduleXxxBody()</text>
+    <text x="542" y="395" class="box-line">调用模块自带的 d.body(b)</text>
   </g>
   <g filter="url(#shadow)">
     <rect x="761" y="328" width="215" height="88" rx="14" class="box-accent"/>

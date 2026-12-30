@@ -1,11 +1,10 @@
 /*
- * 白名单管家 · 模块实现代码（Sandbox 1.1.11）
+ * 白名单管家 · 模块实现代码（Sandbox 1.1.13）
  *
  * 这不是独立脚本：把本文件整段追加到 assets/app.js 的
  * “模块系统”段（moduleNotesBody 之后、updateModulesLive 之前）即可。
- * 还必须做两处一行改动：
- *   1. MODULE_CATALOG 数组末尾增加 whitelist 目录项；
- *   2. moduleBodyHtml() 里增加 if (d.id === 'whitelist') 分发。
+ * 还必须做一处一行改动：
+ *   在 MODULE_CATALOG 数组末尾增加 whitelist 目录项，并把 body 指向 moduleWlBody。
  * 具体位置见“白名单管家-接入步骤.md”。
  *
  * 作用：为当前 Minecraft 沙箱保存一份“本地白名单记录”，并通过

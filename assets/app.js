@@ -761,6 +761,7 @@ function tunnelSec(b, isMc) {
         + '<li><b>地址变了</b>。前缀或临时地址变化后旧地址失效，这里会自动更新，让玩家换新地址。</li>'
         + '</ol></details>'
       : '')
+    + (isMc ? terracottaSlotHtml(b) : '')
     + '</div></div>';
 }
 
@@ -829,6 +830,7 @@ function updateLive() {
     if (Date.now() - lastProbe > 25000) { lastProbe = Date.now(); runProbe(); }
   }
   if (tab === 'modules') updateModulesLive(b);
+  if (tab === 'server') tcTick(b);
   if (tab === 'server' && b.publicUrl && b.publicUrlStale && b.status === 'running'
       && !b.tunnelRunning && !userStopped && Date.now() - lastHeal > 90000) {
     lastHeal = Date.now();
@@ -3146,13 +3148,17 @@ const MODULES_KEY = 'sb_modules_v1';
 
 const MODULE_CATALOG = [
   { id: 'status', name: '实时状态', icon: 'server', tag: '状态',
-    desc: '集中查看当前沙箱的运行状态、端口、内网与公网地址。' },
+    desc: '集中查看当前沙箱的运行状态、端口、内网与公网地址。',
+    body: moduleStatusBody },
   { id: 'quickcmd', name: '快捷指令', icon: 'terminal', tag: 'MC',
-    desc: '一键发送 Minecraft 常用控制台指令，也可以输入自定义指令。' },
+    desc: '一键发送 Minecraft 常用控制台指令，也可以输入自定义指令。',
+    body: moduleQuickCmdBody },
   { id: 'watch', name: '公网巡检', icon: 'wifi', tag: '网络',
-    desc: '定时检测公网地址的连通性与延迟，异常时一眼就能看到。' },
+    desc: '定时检测公网地址的连通性与延迟，异常时一眼就能看到。',
+    body: moduleWatchBody },
   { id: 'notes', name: '沙箱备忘', icon: 'edit', tag: '工具',
-    desc: '为每个沙箱单独记下配置、账号提示或待办事项，自动保存。' }
+    desc: '为每个沙箱单独记下配置、账号提示或待办事项，自动保存。',
+    body: moduleNotesBody }
 ];
 
 let moduleWatch = { url: '', data: null, at: 0, busy: false };
@@ -3170,18 +3176,23 @@ function installedModules() {
   if (!Array.isArray(arr)) arr = [];
   return arr.filter(function (m) {
     if (!m || !m.id) return false;
-    if (m.custom) return true;
+    if (m.imported || m.custom) return true;
     return !!moduleCatalogDef(m.id);
   });
 }
 
 function moduleDef(m) {
-  if (m && m.custom) {
-    return { id: m.id, name: m.name || '自定义模块', icon: 'terminal', tag: '自定义',
-      desc: '自定义控制台指令模块', custom: true };
+  if (m && (m.imported || m.custom)) {
+    const ic = m.icon && Object.prototype.hasOwnProperty.call(ICONS, m.icon) ? m.icon : 'terminal';
+    const tc = m.kind === 'terracotta' || m.provider === 'terracotta';
+    return { id: m.id, name: m.name || '导入模块', icon: ic, tag: m.tag || '导入',
+      desc: m.desc || (tc ? '在服务设置的联机选择下方生成陶瓦联机邀请码' : '导入的 Minecraft 控制台指令模块'),
+      imported: true, custom: true,
+      body: function (b) { return tc ? moduleTerracottaIntro(m, b) : moduleCustomBody(m); } };
   }
   return (m && moduleCatalogDef(m.id)) ||
-    { id: m && m.id, name: '模块', icon: 'puzzle', tag: '', desc: '' };
+    { id: m && m.id, name: '模块', icon: 'puzzle', tag: '', desc: '',
+      body: function () { return ''; } };
 }
 
 function moduleIsOn(id) {
@@ -3194,6 +3205,17 @@ function moduleIsOn(id) {
 
 function commitModules(arr) {
   try { localStorage.setItem(MODULES_KEY, JSON.stringify(arr)); } catch (e) { /* 忽略 */ }
+  const tcOn = arr.some(function (m) {
+    return m && m.enabled !== false && (m.kind === 'terracotta' || m.provider === 'terracotta');
+  });
+  if (!tcOn && typeof tcNative === 'function' && TC.bid) {
+    tcNative('stopHost');
+    TC.bid = '';
+    TC.busy = false;
+    TC.info = null;
+    TC.lastErr = '';
+    TC.at = 0;
+  }
   renderNav();
   if (tab === 'modules' || tab === 'more') renderView();
 }
@@ -3209,7 +3231,7 @@ function moduleSecHtml() {
 }
 
 function moduleStoreItemHtml(c) {
-  const added = installedModules().some(function (m) { return !m.custom && m.id === c.id; });
+  const added = installedModules().some(function (m) { return !m.imported && !m.custom && m.id === c.id; });
   return '<button class="sheet-item mod-store-item" data-mod="' + esc(c.id) + '" onclick="addModule(this.getAttribute(\'data-mod\'))">'
     + '<span class="si-ico">' + icon(c.icon) + '</span>'
     + '<span class="si-main"><span class="si-title">' + esc(c.name) + '</span>'
@@ -3233,11 +3255,11 @@ function openModuleStore() {
     + '<div class="sheet-sub">点一下即可加入。添加后底部导航会出现「模块」，可在里面启用、停用或移除。</div></div>'
     + '<div class="sheet-list" id="moduleStoreList">' + moduleStoreListHtml() + '</div>'
     + '<div class="mod-custom-box">'
-    + '<div class="mod-custom-title">自定义指令模块</div>'
-    + '<input id="modCustomName" type="text" placeholder="名称，如：清理掉落物">'
-    + '<input id="modCustomCmd" type="text" placeholder="控制台指令，如：kill @e[type=item]">'
-    + '<button class="btn block" onclick="addCustomModule()">' + icon('plus') + '添加自定义模块</button>'
-    + '<div class="field-hint">自定义模块点击卡片上的「执行」即可发送指令，适用于 Minecraft 服务端。</div>'
+    + '<div class="mod-custom-title">导入模块</div>'
+    + '<button class="btn primary block" onclick="importModuleFile()">' + icon('file') + '选择模块文件</button>'
+    + '<textarea id="modImportText" class="mod-import" spellcheck="false" placeholder="或粘贴模块代码，例如：&#10;export default {&#10;  name: \'清理掉落物\',&#10;  cmd: \'kill @e[type=item]\'&#10;}"></textarea>'
+    + '<button class="btn block" onclick="importModules()">' + icon('upload') + '导入模块</button>'
+    + '<div class="field-hint">支持 .js 模块文件或直接粘贴模块代码；名称、图标、标签、说明和指令按钮会直接从模块里提取，无需填写字段。</div>'
     + '</div>'
     + '<div class="sheet-foot"><button class="btn primary" onclick="closeModal()">完成</button></div>');
 }
@@ -3247,7 +3269,7 @@ function addModule(id) {
   if (!def) return;
   const list = installedModules();
   for (let i = 0; i < list.length; i++) {
-    if (!list[i].custom && list[i].id === id) {
+    if (!list[i].imported && !list[i].custom && list[i].id === id) {
       toast('「' + def.name + '」已经在模块里了');
       return;
     }
@@ -3258,20 +3280,383 @@ function addModule(id) {
   toast('已添加模块：' + def.name);
 }
 
-function addCustomModule() {
-  const nameEl = $('modCustomName');
-  const cmdEl = $('modCustomCmd');
-  const name = nameEl ? nameEl.value.trim() : '';
-  const cmd = cmdEl ? cmdEl.value.trim() : '';
-  if (!name) return toast('请填写模块名称');
-  if (!cmd) return toast('请填写要执行的指令');
+const MODULE_IMPORT_MAX = 20;
+const MODULE_IMPORT_BTN_MAX = 8;
+const MODULE_SOURCE_MAX = 200000;
+
+function importStr(v, max) {
+  if (typeof v !== 'string') return '';
+  const s = v.trim();
+  return max && s.length > max ? s.slice(0, max) : s;
+}
+
+function importButtons(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (let i = 0; i < raw.length && out.length < MODULE_IMPORT_BTN_MAX; i++) {
+    const it = raw[i];
+    let label = '';
+    let cmd = '';
+    if (typeof it === 'string') {
+      cmd = importStr(it, 512);
+    } else if (it && typeof it === 'object') {
+      label = importStr(it.label || it.title || it.name, 20);
+      cmd = importStr(it.cmd || it.command, 512);
+    }
+    if (!cmd) continue;
+    out.push({ label: label || ('指令 ' + (out.length + 1)), cmd: cmd });
+  }
+  return out;
+}
+
+/* 从模块文件源码里提取数据对象：支持 export default / module.exports = /
+   defineModule(...) 以及直接导出的对象字面量。只解析数据，不执行模块代码。 */
+function parseModuleSource(text) {
+  const s = String(text === null || text === undefined ? '' : text).replace(/^\uFEFF/, '');
+  if (!s.trim()) throw new Error('模块内容是空的');
+  if (s.length > MODULE_SOURCE_MAX) throw new Error('模块文件太大（最多 200KB）');
+  let i = 0;
+
+  function err(msg) { throw new Error(msg); }
+
+  function skip() {
+    for (;;) {
+      while (i < s.length && /\s/.test(s[i])) i++;
+      if (s[i] === '/' && s[i + 1] === '/') {
+        i += 2;
+        while (i < s.length && s[i] !== '\n' && s[i] !== '\r') i++;
+        continue;
+      }
+      if (s[i] === '/' && s[i + 1] === '*') {
+        const e = s.indexOf('*/', i + 2);
+        if (e < 0) err('模块注释没有闭合');
+        i = e + 2;
+        continue;
+      }
+      break;
+    }
+  }
+
+  function ident() {
+    const m = /^[A-Za-z_$][A-Za-z0-9_$]*/.exec(s.slice(i));
+    if (!m) err('模块里出现无法识别的内容');
+    i += m[0].length;
+    return m[0];
+  }
+
+  function str(quote) {
+    i++;
+    let out = '';
+    while (i < s.length) {
+      const c = s[i++];
+      if (c === quote) return out;
+      if (c === '\\') {
+        if (i >= s.length) err('模块里的字符串没有结束');
+        const e = s[i++];
+        if (e === 'n') out += '\n';
+        else if (e === 'r') out += '\r';
+        else if (e === 't') out += '\t';
+        else if (e === 'b') out += '\b';
+        else if (e === 'f') out += '\f';
+        else if (e === 'v') out += '\v';
+        else if (e === '0' && !/[0-9]/.test(s[i] || '')) out += '\0';
+        else if (e === 'x') {
+          const h = s.slice(i, i + 2);
+          if (!/^[0-9a-fA-F]{2}$/.test(h)) err('模块里的 \\x 转义不正确');
+          out += String.fromCharCode(parseInt(h, 16));
+          i += 2;
+        } else if (e === 'u') {
+          if (s[i] === '{') {
+            const end = s.indexOf('}', i + 1);
+            if (end < 0) err('模块里的 \\u 转义不正确');
+            const h = s.slice(i + 1, end);
+            if (!/^[0-9a-fA-F]{1,6}$/.test(h)) err('模块里的 \\u 转义不正确');
+            const cp = parseInt(h, 16);
+            if (cp > 0x10FFFF) err('模块里的 \\u 转义超出范围');
+            out += String.fromCodePoint(cp);
+            i = end + 1;
+          } else {
+            const h = s.slice(i, i + 4);
+            if (!/^[0-9a-fA-F]{4}$/.test(h)) err('模块里的 \\u 转义不正确');
+            out += String.fromCharCode(parseInt(h, 16));
+            i += 4;
+          }
+        } else if (e === '\n') {
+          /* 续行 */
+        } else if (e === '\r') {
+          if (s[i] === '\n') i++;
+        } else {
+          out += e;
+        }
+      } else if (quote === '`' && c === '$' && s[i] === '{') {
+        err('模块字符串里不支持 ${…} 插值');
+      } else {
+        if (c === '\n' && quote !== '`') err('模块里的字符串没有结束');
+        out += c;
+      }
+    }
+    err('模块里的字符串没有结束');
+  }
+
+  function num() {
+    const m = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(s.slice(i));
+    if (!m) err('模块里出现无法识别的数字');
+    i += m[0].length;
+    return Number(m[0]);
+  }
+
+  function val() {
+    skip();
+    if (i >= s.length) err('模块内容没有写完');
+    const c = s[i];
+    if (c === '{') return obj();
+    if (c === '[') return arr();
+    if (c === '"' || c === "'" || c === '`') return str(c);
+    if (c === '-' || (c >= '0' && c <= '9')) return num();
+    if (/[A-Za-z_$]/.test(c)) {
+      const w = ident();
+      if (w === 'true') return true;
+      if (w === 'false') return false;
+      if (w === 'null') return null;
+      err('模块字段只能是文字、数字、布尔值或数组，不支持 ' + w);
+    }
+    err('模块里出现无法识别的内容：' + c);
+  }
+
+  function key() {
+    skip();
+    const c = s[i];
+    if (c === '"' || c === "'" || c === '`') return str(c);
+    if (c === '-' || (c >= '0' && c <= '9')) return String(num());
+    if (/[A-Za-z_$]/.test(c || '')) return ident();
+    err('模块字段名不正确');
+  }
+
+  function obj() {
+    i++;
+    const out = {};
+    for (;;) {
+      skip();
+      if (s[i] === '}') { i++; return out; }
+      if (i >= s.length) err('模块的 { } 没有闭合');
+      if (s[i] === '.' && s[i + 1] === '.' && s[i + 2] === '.') err('模块里不支持展开运算符');
+      const k = key();
+      skip();
+      if (s[i] !== ':') err('模块字段「' + k + '」后面缺少冒号');
+      i++;
+      out[k] = val();
+      skip();
+      if (s[i] === ',') { i++; continue; }
+      if (s[i] === '}') { i++; return out; }
+      err('模块对象里缺少逗号或右花括号');
+    }
+  }
+
+  function arr() {
+    i++;
+    const out = [];
+    for (;;) {
+      skip();
+      if (s[i] === ']') { i++; return out; }
+      if (i >= s.length) err('模块的 [ ] 没有闭合');
+      out.push(val());
+      skip();
+      if (s[i] === ',') { i++; continue; }
+      if (s[i] === ']') { i++; return out; }
+      err('模块数组里缺少逗号或右方括号');
+    }
+  }
+
+  /* 跳过模块文件头部（export default、module.exports =、defineModule( 等），
+     定位到第一个模块对象或数组。 */
+  for (;;) {
+    skip();
+    if (i >= s.length) err('没有找到模块内容');
+    const c = s[i];
+    if (c === '{' || c === '[') break;
+    if (c === '"' || c === "'") { str(c); continue; }
+    if (c === '`') err('模块头部不支持模板字符串');
+    const rest = s.slice(i);
+    let m = /^export\s+default\b/.exec(rest);
+    if (m) { i += m[0].length; continue; }
+    m = /^module\.exports\s*=/.exec(rest);
+    if (m) { i += m[0].length; continue; }
+    m = /^export\s+(?:const|let|var)\s+[A-Za-z_$][A-Za-z0-9_$]*\s*=/.exec(rest);
+    if (m) { i += m[0].length; continue; }
+    m = /^defineModule\s*\(/.exec(rest);
+    if (m) { i += m[0].length; continue; }
+    i++;
+  }
+
+  const out = s[i] === '{' ? obj() : arr();
+  skip();
+  while (i < s.length && (s[i] === ';' || s[i] === ')')) { i++; skip(); }
+  if (i < s.length) err('模块文件只能导出一个模块对象');
+  if (!out || typeof out !== 'object') err('模块内容必须是一个对象');
+  return out;
+}
+
+function normalizeImportModule(raw, idx) {
+  const at = '第 ' + (idx + 1) + ' 个模块';
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error(at + '不是对象');
+  }
+  const name = importStr(raw.name || raw.title, 30);
+  if (!name) throw new Error(at + '缺少名称 name');
+  const kind = importStr(raw.kind || raw.type, 24).toLowerCase();
+  const slot = importStr(raw.slot || raw.target, 40).toLowerCase();
+  const provider = importStr(raw.provider, 24).toLowerCase();
+  const iconName = importStr(raw.icon, 24);
+  const iconKey = iconName && Object.prototype.hasOwnProperty.call(ICONS, iconName) ? iconName : 'terminal';
+  if (kind === 'terracotta' || kind === 'terracotta-link' || provider === 'terracotta') {
+    if (slot && slot !== 'server.link' && slot !== 'server.linkmode') {
+      throw new Error(at + '的 slot 仅支持 server.link');
+    }
+    return {
+      name: name,
+      icon: iconKey === 'terminal' && !iconName ? 'link' : iconKey,
+      tag: importStr(raw.tag, 8) || '联机',
+      desc: importStr(raw.desc || raw.description, 120) || '在服务设置的联机选择下方生成陶瓦联机邀请码',
+      kind: 'terracotta',
+      slot: 'server.link',
+      provider: 'terracotta',
+      cmd: '',
+      buttons: []
+    };
+  }
+  const cmd = importStr(raw.cmd || raw.command, 512);
+  const buttons = importButtons(raw.buttons || raw.commands || raw.actions);
+  if (!cmd && !buttons.length) throw new Error(at + '缺少 cmd / command 或 buttons / commands');
+  return {
+    name: name,
+    icon: iconKey,
+    tag: importStr(raw.tag, 8) || '导入',
+    desc: importStr(raw.desc || raw.description, 120) || '导入的 Minecraft 控制台指令模块',
+    cmd: cmd,
+    buttons: buttons
+  };
+}
+
+function importModuleList(raw) {
+  let arr;
+  if (Array.isArray(raw)) {
+    arr = raw;
+  } else if (raw && typeof raw === 'object' && Array.isArray(raw.modules)) {
+    arr = raw.modules;
+  } else if (raw && typeof raw === 'object') {
+    arr = [raw];
+  } else {
+    throw new Error('模块内容必须是一个对象或对象数组');
+  }
+  if (!arr.length) throw new Error('没有可导入的模块');
+  if (arr.length > MODULE_IMPORT_MAX) throw new Error('一次最多导入 ' + MODULE_IMPORT_MAX + ' 个模块');
+  const out = [];
+  for (let i = 0; i < arr.length; i++) out.push(normalizeImportModule(arr[i], i));
+  return out;
+}
+
+function importKey(m) {
+  const btns = (m.buttons || []).map(function (x) {
+    return (x.label || '') + '\u0001' + (x.cmd || '');
+  }).join('\u0002');
+  return (m.name || '') + '\u0003' + (m.kind || '') + '\u0003' + (m.slot || '')
+    + '\u0003' + (m.provider || '') + '\u0003' + (m.cmd || '') + '\u0003' + btns;
+}
+
+function addImportedModules(items, sourceEl) {
   const list = installedModules();
-  list.push({ id: 'custom_' + Date.now(), custom: true, name: name, cmd: cmd, enabled: true, addedAt: Date.now() });
+  const have = {};
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].imported || list[i].custom) have[importKey(list[i])] = true;
+  }
+  let added = 0;
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    const k = importKey(it);
+    if (have[k]) continue;
+    have[k] = true;
+    list.push({
+      id: 'imp_' + Date.now() + '_' + added,
+      imported: true, name: it.name, icon: it.icon, tag: it.tag,
+      desc: it.desc, cmd: it.cmd, buttons: it.buttons,
+      kind: it.kind || '', slot: it.slot || '', provider: it.provider || '',
+      enabled: true, addedAt: Date.now()
+    });
+    added++;
+  }
+  if (!added) { toast('这些模块已经在列表里了'); return false; }
   commitModules(list);
-  if (nameEl) nameEl.value = '';
-  if (cmdEl) cmdEl.value = '';
+  if (sourceEl) sourceEl.value = '';
   refreshModuleStore();
-  toast('已添加自定义模块：' + name);
+  toast('已导入 ' + added + ' 个模块' + (added < items.length ? '，跳过重复' : ''));
+  return true;
+}
+
+function extractAndImportModule(text, sourceEl) {
+  let items;
+  try {
+    const raw = parseModuleSource(text);
+    items = importModuleList(raw);
+  } catch (e) {
+    toast(e && e.message ? e.message : '模块内容不正确');
+    return false;
+  }
+  return addImportedModules(items, sourceEl);
+}
+
+function importModules() {
+  const el = $('modImportText');
+  const text = el ? el.value.trim() : '';
+  if (!text) return toast('请先选择模块文件或粘贴模块代码');
+  extractAndImportModule(text, el);
+}
+
+let modulePickTimer = null;
+
+function stopModulePickPoll() {
+  if (modulePickTimer) {
+    clearTimeout(modulePickTimer);
+    modulePickTimer = null;
+  }
+}
+
+function importModuleFile() {
+  if (!window.Nebula || typeof window.Nebula.pickModuleFile !== 'function'
+      || typeof window.Nebula.pickModuleResult !== 'function') {
+    return toast('当前环境请使用下方输入框粘贴模块代码');
+  }
+  stopModulePickPoll();
+  let r;
+  try { r = call('pickModuleFile'); } catch (e) { r = { ok: false, error: String(e) }; }
+  if (!r || !r.ok) return toast((r && r.error) || '打开文件选择器失败');
+  let ticks = 0;
+  (function poll() {
+    const res = call('pickModuleResult');
+    if (!res || !res.ok) {
+      stopModulePickPoll();
+      return toast((res && res.error) || '读取模块文件失败');
+    }
+    if (res.text) {
+      stopModulePickPoll();
+      const src = String(res.text);
+      if (!extractAndImportModule(src, null)) {
+        const el = $('modImportText');
+        if (el) el.value = src;
+      }
+      return;
+    }
+    if (res.pending === true) {
+      ticks++;
+      if (ticks > 240) {
+        stopModulePickPoll();
+        return toast('等待选择模块文件超时');
+      }
+      modulePickTimer = setTimeout(poll, 500);
+      return;
+    }
+    stopModulePickPoll();
+    toast((res && res.error) || '没有选择模块文件');
+  })();
 }
 
 function toggleModule(id, on) {
@@ -3333,11 +3718,7 @@ function moduleCardHtml(m, b) {
 }
 
 function moduleBodyHtml(m, d, b) {
-  if (m.custom) return moduleCustomBody(m);
-  if (d.id === 'status') return moduleStatusBody(b);
-  if (d.id === 'quickcmd') return moduleQuickCmdBody(b);
-  if (d.id === 'watch') return moduleWatchBody(b);
-  if (d.id === 'notes') return moduleNotesBody(b);
+  if (d && typeof d.body === 'function') return d.body(b);
   return '';
 }
 
@@ -3390,6 +3771,17 @@ function sendCustomMcCmd() {
 }
 
 function moduleCustomBody(m) {
+  const buttons = Array.isArray(m.buttons) ? m.buttons : [];
+  if (buttons.length) {
+    const btns = buttons.map(function (x, i) {
+      const label = (x && x.label) || ('指令 ' + (i + 1));
+      const cmd = (x && x.cmd) || '';
+      return '<button class="btn ghost" data-modcmd="' + esc(cmd)
+        + '" onclick="sendMcCmd(this.getAttribute(\'data-modcmd\'))">' + esc(label) + '</button>';
+    }).join('');
+    return '<div class="mod-cmd-grid">' + btns + '</div>'
+      + '<div class="mod-actions"><span class="field-hint">点击按钮发送到 Minecraft 控制台</span></div>';
+  }
   return '<div class="mod-custom-cmd">' + esc(m.cmd || '') + '</div>'
     + '<div class="mod-actions"><button class="btn sm primary" data-modcmd="' + esc(m.cmd || '')
     + '" onclick="sendMcCmd(this.getAttribute(\'data-modcmd\'))">' + icon('play') + '执行</button>'
@@ -3507,6 +3899,257 @@ function updateModulesLive(b) {
       && Date.now() - moduleWatch.at > 60000) {
     runModuleWatch(true);
   }
+}
+
+/* ================= 陶瓦联机模块 ================= */
+
+let TC = { info: null, at: 0, bid: '', player: '', busy: false, lastErr: '' };
+
+function tcModules() {
+  return installedModules().filter(function (m) {
+    return m && m.enabled !== false && (m.kind === 'terracotta' || m.provider === 'terracotta');
+  });
+}
+
+function tcModuleOn() { return tcModules().length > 0; }
+
+function tcNative(name, args) {
+  try {
+    const fn = window.Terracotta && window.Terracotta[name];
+    if (!fn) return { ok: false, error: '陶瓦组件不可用（需要 1.1.14 APK）' };
+    const r = fn.apply(window.Terracotta, args || []);
+    if (typeof r !== 'string') return { ok: false, error: '陶瓦组件无响应' };
+    return JSON.parse(r);
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+}
+
+function tcState() {
+  const inf = TC.info;
+  if (!inf || !inf.state) return { state: 'waiting', index: 0 };
+  return inf.state;
+}
+
+function tcStateName() { return tcState().state || 'waiting'; }
+
+function tcIsActive() {
+  const st = tcStateName();
+  return st === 'host-scanning' || st === 'host-starting' || st === 'host-ok'
+    || st === 'guest-connecting' || st === 'guest-starting' || st === 'guest-ok';
+}
+
+function tcRoom() {
+  const st = tcState();
+  return st && st.state === 'host-ok' && st.room ? String(st.room) : '';
+}
+
+function tcProfiles() {
+  const st = tcState();
+  return st && Array.isArray(st.profiles) ? st.profiles : [];
+}
+
+function tcBusyNow(b) {
+  const st = tcStateName();
+  return TC.busy || st === 'host-scanning' || st === 'host-starting'
+    || !!(TC.info && TC.info.initializing);
+}
+
+function tcTone() {
+  if (tcRoom()) return 'ok';
+  if (TC.lastErr || tcStateName() === 'exception') return 'bad';
+  if (tcBusyNow()) return 'warn';
+  return '';
+}
+
+function tcChipText() {
+  const st = tcStateName();
+  if (tcRoom()) return '已生成';
+  if (st === 'host-scanning') return '扫描中';
+  if (st === 'host-starting') return '创建中';
+  if (st === 'exception') return '异常';
+  if (TC.busy || (TC.info && TC.info.initializing)) return '准备中';
+  return '未开启';
+}
+
+function tcStatusText(b) {
+  if (!b || b.type !== 'mc') return '仅支持 Minecraft 服务器';
+  if (!window.Terracotta) return '当前 APK 未包含陶瓦组件（需 1.1.14 及以上）';
+  if (TC.lastErr) return TC.lastErr;
+  if (TC.info && TC.info.needVpn) return '请在弹出的系统窗口中允许 VPN';
+  const st = tcStateName();
+  if (!b.status || b.status !== 'running') {
+    if (tcIsActive()) return '服务器已停止，陶瓦联机会自动关闭';
+    return '先启动服务器，再点「生成邀请码」';
+  }
+  if (st === 'host-scanning') return '正在扫描本机服务器，请稍候…';
+  if (st === 'host-starting') return '正在创建房间，请稍候…';
+  if (tcRoom()) return '邀请码已生成 · 朋友在 HMCL / 陶瓦联机输入邀请码加入';
+  if (st === 'exception') {
+    const ty = tcState().type | 0;
+    const map = { 0: '无法连接房主', 1: '与房主连接中断', 2: '加入方 EasyTier 崩溃',
+      3: '房主 EasyTier 崩溃', 4: '房主端 Minecraft 服务器失联', 5: '陶瓦协议错误' };
+    return '陶瓦异常：' + (map[ty] || ('代码 ' + ty));
+  }
+  if (TC.info && TC.info.initializing) return '正在准备陶瓦组件…';
+  return '服务器运行中，点击下方按钮生成邀请码';
+}
+
+function terracottaPanelHtml(b) {
+  const room = tcRoom();
+  const running = !!b && b.status === 'running';
+  const busy = tcBusyNow(b);
+  const needVpn = !!(TC.info && TC.info.needVpn);
+  const disabled = !running || busy || needVpn || !window.Terracotta;
+  const label = busy ? '正在生成…' : (room ? '重新生成' : '生成邀请码');
+  const active = tcIsActive() || busy || needVpn;
+  const members = tcProfiles().length;
+  return '<div class="tw-box">'
+    + '<div class="tw-head"><div class="tw-title">'
+    + '<span class="tw-ico">' + icon('link') + '</span>陶瓦联机</div>'
+    + '<span class="tw-chip ' + tcTone() + '">' + esc(tcChipText()) + '</span></div>'
+    + '<div class="tw-status">' + esc(tcStatusText(b)) + '</div>'
+    + '<div class="tw-code' + (room ? '' : ' empty') + '">' + (room ? esc(room) : '尚未生成邀请码') + '</div>'
+    + (members > 1 ? '<div class="tw-meta">房间成员：' + members + ' 人</div>' : '')
+    + '<div class="action-row" style="margin-top:10px">'
+    + '<button class="btn primary grow" id="tcStartBtn"' + (disabled ? ' disabled' : '')
+    + ' onclick="tcGenerate()">' + icon('link') + esc(label) + '</button>'
+    + (room ? '<button class="btn" onclick="tcCopy()">' + icon('copy') + '复制</button>' : '')
+    + (active ? '<button class="btn ghost" onclick="tcStop()">关闭</button>' : '')
+    + '</div>'
+    + '<div class="field-hint" style="margin-top:8px">'
+    + (window.Terracotta
+      ? '首次使用会请求系统 VPN 授权；联机期间状态栏会显示钥匙图标。邀请码请只发给朋友。'
+      : '请安装 1.1.14 或更新版本的 Sandbox 后使用。')
+    + '</div>'
+    + '</div>';
+}
+
+function terracottaSlotHtml(b) {
+  if (!b || b.type !== 'mc' || !tcModuleOn()) return '';
+  return '<div id="tcHost" data-sig="">' + terracottaPanelHtml(b) + '</div>';
+}
+
+function tcRefresh(b) {
+  const host = $('tcHost');
+  if (!host || !b) return;
+  const sig = [b.status, TC.busy, tcStateName(), tcRoom(), TC.lastErr,
+    tcProfiles().length, TC.info && TC.info.initializing, TC.info && TC.info.needVpn,
+    TC.bid, !!window.Terracotta].join('|');
+  if (host.getAttribute('data-sig') === sig) return;
+  host.innerHTML = terracottaPanelHtml(b);
+  host.setAttribute('data-sig', sig);
+}
+
+function tcTake(r) {
+  if (r && r.ok) {
+    if (r.error) {
+      TC.lastErr = r.error;
+      TC.busy = false;
+      TC.info = { ok: true, started: false, error: r.error, state: { state: 'waiting', index: 0 } };
+      return;
+    }
+    if (r.started) TC.lastErr = '';
+    TC.info = r;
+    if (r.state && r.state.state && r.state.state !== 'waiting') TC.busy = false;
+  } else {
+    TC.lastErr = (r && r.error) || '陶瓦组件无响应';
+    TC.busy = false;
+  }
+}
+
+function tcPoll(b, force) {
+  if (!b || !$('tcHost') || !window.Terracotta) { if (b) tcRefresh(b); return; }
+  const st = tcStateName();
+  const shouldPoll = TC.busy
+    || !!(TC.info && (TC.info.initializing || TC.info.needVpn))
+    || st === 'host-scanning' || st === 'host-starting' || st === 'host-ok';
+  if (!shouldPoll && !force) { tcRefresh(b); return; }
+  const gap = st === 'host-ok' ? 1500 : 700;
+  if (!force && Date.now() - TC.at < gap) { tcRefresh(b); return; }
+  TC.at = Date.now();
+  const r = tcNative('status');
+  tcTake(r);
+  if (TC.info && TC.info.ok && !TC.info.error && TC.info.started && !TC.info.needVpn) TC.lastErr = '';
+  tcRefresh(b);
+}
+
+function tcGenerate() {
+  const b = box();
+  if (!b || b.type !== 'mc') return toast('仅支持 Minecraft 服务器');
+  if (b.status !== 'running') return toast('请先启动服务器');
+  if (!window.Terracotta) return toast('当前 APK 未包含陶瓦组件');
+  if (tcBusyNow()) return toast('正在生成邀请码，请稍候');
+  if (TC.bid && TC.bid !== b.id) tcNative('stopHost');
+  TC.bid = b.id;
+  TC.player = b.name || 'Sandbox';
+  TC.busy = true;
+  TC.lastErr = '';
+  TC.at = 0;
+  const r = tcNative('startHost', [TC.player]);
+  if (!r || !r.ok) {
+    TC.busy = false;
+    TC.lastErr = (r && r.error) || '启动陶瓦联机失败';
+    tcRefresh(b);
+    return toast(TC.lastErr);
+  }
+  TC.info = { ok: true, started: false, initializing: true, needVpn: !!r.needVpn,
+    state: { state: 'waiting', index: 0 } };
+  tcRefresh(b);
+  setTimeout(function () {
+    const cur = box();
+    if (cur && cur.id === TC.bid) tcPoll(cur, true);
+  }, 350);
+}
+
+function tcStop(silent) {
+  const b = box();
+  tcNative('stopHost');
+  TC.bid = '';
+  TC.player = '';
+  TC.busy = false;
+  TC.info = { ok: true, started: false, state: { state: 'waiting', index: 0 } };
+  TC.lastErr = '';
+  TC.at = 0;
+  if (b) tcRefresh(b);
+  if (!silent) toast('已关闭陶瓦联机');
+}
+
+function tcCopy() {
+  const room = tcRoom();
+  if (!room) return toast('还没有邀请码');
+  copyText(room);
+}
+
+function tcTick(b) {
+  if (!b || tab !== 'server' || !$('tcHost') || !tcModuleOn()) return;
+  if (TC.bid && TC.bid !== b.id) {
+    tcNative('stopHost');
+    TC.bid = '';
+    TC.busy = false;
+    TC.info = null;
+    TC.lastErr = '';
+    TC.at = 0;
+  }
+  if (b.status !== 'running' && TC.bid) {
+    tcNative('stopHost');
+    TC.bid = '';
+    TC.busy = false;
+    TC.info = null;
+    TC.lastErr = '';
+    TC.at = 0;
+    tcRefresh(b);
+    return;
+  }
+  tcPoll(b, false);
+}
+
+function moduleTerracottaIntro(m, b) {
+  const where = '服务器开启后，在「服务设置 → 联机选择」下方点击「生成邀请码」。';
+  return '<div class="mod-kv"><span>显示位置</span><b>服务设置 · 联机选择下方</b></div>'
+    + '<div class="mod-kv"><span>当前状态</span><b>' + esc(tcChipText()) + '</b></div>'
+    + '<div class="mod-actions"><button class="btn sm primary" onclick="goTab(\'server\')">'
+    + icon('link') + '前往服务设置</button><span class="field-hint">' + where + '</span></div>';
 }
 
 /* ================= 面板 / 弹窗 ================= */
@@ -3738,7 +4381,7 @@ const UPDATE_REPO = '3475507149/Sandbox';
 const UPDATE_API = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
 const UPDATE_PAGE = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
 const UPD_SKIP_KEY = 'sb_upd_skip';
-const APP_VERSION_FALLBACK = '1.1.11';
+const APP_VERSION_FALLBACK = '1.1.15';
 
 let UPD = {
   checking: false,

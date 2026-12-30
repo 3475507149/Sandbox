@@ -79,7 +79,7 @@ const window = {
     probe: () => JSON.stringify({ ok: true }),
     probeResult: () => JSON.stringify({ state: 'running' }),
     keepAlive: () => JSON.stringify({ ignoring: false, notifications: true, autoStart: 0, total: 0, service: false }),
-    device: () => JSON.stringify({ version: '1.1.11', model: 'Test', android: '13', abi: 'arm64-v8a', ip: '192.168.1.5' }),
+    device: () => JSON.stringify({ version: '1.1.13', model: 'Test', android: '13', abi: 'arm64-v8a', ip: '192.168.1.5' }),
     icon: () => JSON.stringify({ ok: true, cur: 'mesh', items: [] }),
     logs: () => JSON.stringify({ ok: true, lines: [] })
   },
