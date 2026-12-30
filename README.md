@@ -11,7 +11,7 @@
 | --- | --- |
 | [Sandbox_1.1.11-mod.apk](https://github.com/3475507149/Sandbox/releases/latest/download/Sandbox_1.1.11-mod.apk) | Android 7.0 及以上 |
 | [模块系统设计文档](docs/modules/README.md) | 在线浏览 |
-| [模块系统文档 zip](https://github.com/3475507149/Sandbox/releases/latest/download/Sandbox%E6%A8%A1%E5%9D%97%E7%B3%BB%E7%BB%9F%E8%AE%BE%E8%AE%A1%E6%96%87%E6%A1%A3_1.1.11.zip) | 下载离线包 |
+| [模块系统文档 zip](https://github.com/3475507149/Sandbox/releases/latest/download/Sandbox-Module-Docs-1.1.11.zip) | 下载离线包 |
 
 - APK SHA-256：`b1b08086fe2f40ebbc5092f96133b28f5ef2525f0f9c9ae3c4c86901df3d0e9e`
 - 文档包 SHA-256：`e9ec6f895771c0d093a5a0f73d58a20e655039e1b3ffe6e00c6c1d2062d0cc05`
