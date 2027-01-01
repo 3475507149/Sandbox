@@ -4554,7 +4554,7 @@ const UPDATE_REPO = '3475507149/Sandbox';
 const UPDATE_API = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
 const UPDATE_PAGE = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
 const UPD_SKIP_KEY = 'sb_upd_skip';
-const APP_VERSION_FALLBACK = '1.1.19';
+const APP_VERSION_FALLBACK = '1.1.21';
 
 let UPD = {
   checking: false,
@@ -4563,6 +4563,7 @@ let UPD = {
   data: null,
   skipped: '',
   pending: false,
+  shown: '',
   last: 0,
   dl: { state: 'idle', got: 0, total: 0, error: '', timer: null, url: '', name: '', ver: '' }
 };
@@ -4676,12 +4677,17 @@ function checkUpdate(silent) {
       UPD.data = info;
       if (tag && verNewer(tag, cur)) {
         UPD.latest = info;
+        const auto = !silent || UPD.shown !== info.ver;
         if (UPD.skipped === info.ver) {
           UPD.pending = false;
           if (!silent) toast('已跳过 v' + info.ver);
         } else if (updModalOpen()) {
-          UPD.pending = true;
-        } else {
+          if (UPD.shown !== info.ver) {
+            UPD.shown = info.ver;
+            UPD.pending = true;
+          }
+        } else if (auto) {
+          UPD.shown = info.ver;
           showUpdateSheet();
         }
       } else {
@@ -4711,7 +4717,7 @@ function showUpdateSheet() {
   const size = u.asset && u.asset.size > 0 ? ' · ' + fmtSize(u.asset.size) : '';
   const d = UPD.dl;
   const ready = !!(d && d.state === 'done' && d.ver === u.ver);
-  const busy = !!(d && (d.state === 'running' || d.state === 'pending') && d.ver === u.ver);
+  const busy = !!(d && (d.state === 'running' || d.state === 'pending' || d.state === 'paused') && d.ver === u.ver);
   const act = ready ? 'updInstall()' : (busy ? 'showUpdateProgress()' : 'startUpdate()');
   const actText = ready ? '立即安装' : (busy ? '查看进度' : '立即更新');
   sheet('<div class="sheet-grip"></div>'
@@ -4775,10 +4781,12 @@ function startUpdate() {
 function updDlReason(code) {
   code = code | 0;
   const map = {
-    1000: '未知错误', 1001: '请求被拒绝', 1002: '网络不可用',
-    1003: '下载地址无效', 1004: '存储空间不足或无法写入',
-    1005: '文件写入失败', 1006: '跳转次数过多',
-    1007: '不支持的文件类型', 1008: '服务器要求稍后重试'
+    1000: '未知错误', 1001: '文件写入失败，请检查存储权限或空间',
+    1002: '服务器返回异常状态', 1003: '重定向异常',
+    1004: '网络传输中断', 1005: '跳转次数过多',
+    1006: '存储空间不足', 1007: '未找到存储设备',
+    1008: '下载无法继续', 1009: '同名文件已存在',
+    1010: '系统阻止了下载'
   };
   if (map[code]) return map[code];
   if (code >= 400 && code < 600) return '服务器返回 HTTP ' + code;
@@ -4787,7 +4795,7 @@ function updDlReason(code) {
 
 function pollUpdate() {
   const d = UPD.dl;
-  if (!d || (d.state !== 'running' && d.state !== 'pending')) return;
+  if (!d || (d.state !== 'running' && d.state !== 'pending' && d.state !== 'paused')) return;
   const r = updBridge('status');
   if (!r) return;
   if (!r.ok) {
@@ -4811,8 +4819,28 @@ function pollUpdate() {
     if (d.timer) { clearInterval(d.timer); d.timer = null; }
     showUpdateProgress();
   } else {
-    if (r.state === 'pending') d.state = 'pending';
-    if (updModalOpen()) showUpdateProgress();
+    if (r.state === 'running') d.state = 'running';
+    else if (r.state === 'pending') d.state = 'pending';
+    else if (r.state === 'paused') d.state = 'paused';
+    syncUpdateProgress();
+  }
+}
+
+function syncUpdateProgress() {
+  const d = UPD.dl;
+  const bar = $('updBar'), got = $('updGot'), pct = $('updPct'), kicker = $('updKicker');
+  if (!bar && !got && !pct) return;
+  const total = d.total || 0;
+  const p = total > 0 ? Math.min(100, Math.max(0, Math.round(d.got * 1000 / total) / 10)) : 0;
+  if (bar) bar.style.width = (d.state === 'pending' ? 0 : p) + '%';
+  if (got) got.textContent = fmtSize(d.got) + (total > 0 ? ' / ' + fmtSize(total) : '');
+  if (pct) {
+    pct.textContent = d.state === 'paused' ? '等待网络…'
+      : (total > 0 ? p + '%' : '获取文件大小…');
+  }
+  if (kicker) {
+    kicker.textContent = d.state === 'paused' ? '等待网络'
+      : (d.state === 'pending' ? '准备下载更新' : '正在下载更新');
   }
 }
 
@@ -4839,9 +4867,9 @@ function showUpdateProgress() {
       + '<button class="btn primary" onclick="startUpdate()">重试</button>'
       + '</div>';
   } else {
-    mid = '<div class="progress"><div class="bar" style="width:' + (d.state === 'pending' ? 0 : pct) + '%"></div></div>'
-      + '<div class="upd-prog-txt"><span>' + esc(fmtSize(d.got)) + (total > 0 ? ' / ' + esc(fmtSize(total)) : '') + '</span>'
-      + '<span>' + (total > 0 ? pct + '%' : '获取文件大小…') + '</span></div>'
+    mid = '<div class="progress"><div class="bar" id="updBar" style="width:' + (d.state === 'pending' ? 0 : pct) + '%"></div></div>'
+      + '<div class="upd-prog-txt"><span id="updGot">' + esc(fmtSize(d.got)) + (total > 0 ? ' / ' + esc(fmtSize(total)) : '') + '</span>'
+      + '<span id="updPct">' + (d.state === 'paused' ? '等待网络…' : (total > 0 ? pct + '%' : '获取文件大小…')) + '</span></div>'
       + '<div class="upd-note-line muted">下载在后台继续，完成后会切回这个窗口。</div>';
     foot = '<div class="sheet-foot upd-foot">'
       + '<button class="btn ghost" onclick="closeModal()">关闭</button></div>';
@@ -4849,7 +4877,7 @@ function showUpdateProgress() {
   sheet('<div class="sheet-grip"></div>'
     + '<div class="upd-sheet">'
     + '<div class="upd-top"><div class="upd-orb">' + icon(orb) + '</div>'
-    + '<div><div class="upd-kicker">' + kicker + '</div>'
+    + '<div><div class="upd-kicker" id="updKicker">' + kicker + '</div>'
     + '<div class="upd-verline"><span class="upd-vnew">v' + esc(d.ver || u.ver || '') + '</span>'
     + '<span class="upd-vold">当前 v' + esc(cur) + '</span></div></div></div>'
     + mid + foot + '</div>');
