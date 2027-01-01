@@ -227,6 +227,8 @@ let logViewStart = 0;
 let logStick = true;
 let LOG_TR = true;
 let lastProbe = 0, lastHeal = 0, probeBusy = false, userStopped = false;
+let shizukuBusy = '';
+let shizukuPollTimer = null;
 const LOG_PAGE = 40;
 
 let cmdHistory = [];
@@ -594,8 +596,152 @@ function openKeepAlive() {
     + (notify ? '' : sheetItem('bell', '开启通知权限', '前台服务需要常驻通知', 'requestNotifications()'))
     + sheetItem('shield', '应用权限设置', '网络、唤醒锁属于普通权限，不会在权限页显示', 'openAppSettings()')
     + '</div>'
+    + '<div id="shizukuBox" style="margin-top:16px"></div>'
     + '<div class="hint">系统设置里的「权限」只列出运行时权限；电池优化位于「特殊应用权限」。</div>'
     + '<div class="sheet-foot"><button class="btn ghost" onclick="closeModal()">关闭</button></div>');
+  setTimeout(function () { refreshShizukuBox(); }, 60);
+}
+
+function refreshShizukuBox() {
+  const el = $('shizukuBox');
+  if (!el) return;
+  const z = call('shizukuStatus') || {};
+  el.innerHTML = shizukuHtml(z);
+  if (z.pending) {
+    if (!shizukuBusy) shizukuBusy = z.pendingKind || 'enable';
+    if (!shizukuPollTimer) startShizukuPoll();
+  }
+}
+
+function shizukuHtml(z) {
+  const h = '<div class="sheet-title" style="font-size:13.5px;margin:4px 0 8px">Shizuku 三层保活</div>';
+  const auto = !!z.auto;
+  const alive = !!z.enabled;
+  const a11yHeal = !!z.a11yHeal;
+  const a11yOn = !!z.a11yOn;
+  const a11yConn = !!z.a11yConnected;
+  const svc = !!KA.service;
+  const pendingKind = shizukuBusy || (z.pending ? (z.pendingKind || 'enable') : '');
+  const pending = !!pendingKind;
+  const pendingText = pendingKind === 'enable' ? '正在启用三层保活，写入系统设置并启动看门狗…'
+    : pendingKind === 'disable' ? '正在关闭三层保活并清理看门狗…'
+    : pendingKind === 'a11y_on' ? '正在开启无障碍自愈…'
+    : pendingKind === 'a11y_off' ? '正在关闭无障碍自愈…'
+    : '正在处理…';
+  const l3 = '<div class="hint" style="margin-top:8px">第 3 层 · 基础保活：前台服务' + (svc ? '运行中' : '未运行') + ' · 开机/更新广播已注册 · 看门狗每 5 分钟检查。</div>';
+  if (!z.installed) {
+    return h + '<div class="hint">未安装 Shizuku，当前仅使用第 3 层基础保活（前台服务、开机广播、定时拉起）。安装并启动 Shizuku 后可开启第 1、2 层。</div>' + l3;
+  }
+  if (!z.running) {
+    return h + '<div class="kv-grid"><div class="kv"><span>Shizuku 服务</span><b class="bad">未运行</b></div>'
+      + '<div class="kv"><span>自动重放</span><b class="' + (auto ? 'ok' : '') + '">' + (auto ? '已保存' : '未开启') + '</b></div></div>'
+      + (auto ? '<div class="hint">已保存三层保活开关：启动并授权 Shizuku 后会自动写入系统白名单、开启无障碍自愈并启动看门狗。</div>' : '')
+      + '<div class="hint">请先打开 Shizuku 并启动服务；Android 11+ 可在 Shizuku 里通过无线调试启动。</div>'
+      + l3
+      + '<div class="sheet-list" style="margin-top:8px">'
+      + sheetItem('refresh', '重新检测', 'Shizuku 启动后再点这里', 'refreshShizukuBox()')
+      + '</div>';
+  }
+  if (!z.granted) {
+    return h + '<div class="kv-grid"><div class="kv"><span>Shizuku 服务</span><b class="ok">运行中</b></div>'
+      + '<div class="kv"><span>授权</span><b class="bad">未授权</b></div></div>'
+      + '<div class="hint">授权后可通过 Shizuku 写入系统级保活设置、开启无障碍自愈，并由看门狗自动拉起。'
+      + (auto ? '已保存开关，授权后会自动启用。' : '') + '</div>'
+      + l3
+      + '<div class="sheet-list" style="margin-top:8px">'
+      + sheetItem('shield', '授权 Shizuku', '在 Shizuku 弹窗里选择允许', 'shizukuAuth()')
+      + sheetItem('refresh', '重新检测', '授权完成后刷新状态', 'refreshShizukuBox()')
+      + '</div>';
+  }
+  const on = auto || alive || a11yHeal;
+  const wd = alive ? '运行中' : (auto ? '等待 Shizuku' : '未开启');
+  const a11yText = a11yHeal ? (a11yOn ? (a11yConn ? '已开启 · 已连接' : '已写入 · 未连接') : '已开启 · 待写入') : '未开启';
+  return h + '<div class="kv-grid">'
+    + '<div class="kv"><span>Shizuku 权限</span><b class="ok">' + (z.root ? 'root' : 'shell') + '</b></div>'
+    + '<div class="kv"><span>第 1 层 白名单/看门狗</span><b class="' + (alive ? 'ok' : (on ? '' : 'bad')) + '">' + wd + '</b></div>'
+    + '<div class="kv"><span>第 2 层 无障碍自愈</span><b class="' + (a11yHeal && a11yOn ? 'ok' : (on ? '' : 'bad')) + '">' + a11yText + '</b></div>'
+    + '<div class="kv"><span>第 3 层 基础保活</span><b class="' + (svc ? 'ok' : 'bad') + '">' + (svc ? '前台服务运行中' : '前台服务未运行') + '</b></div>'
+    + '</div>'
+    + '<div class="hint">开启后：写入电池/后台白名单、取消 inactive 冻结、设为 active 分组；写入系统设置让常驻无障碍服务被关闭时自动恢复；独立看门狗在 App 被清理后自动拉起。非 root 的 Shizuku 重启后需要重新激活，重新连接后会自动重放这些设置；无线调试模式可在电脑端执行 adb tcpip 5555 固定端口，root 模式会写入 service.d 开机守护。</div>'
+    + (pending
+        ? '<div class="hint" style="margin-top:10px"><b>' + esc(pendingText) + '</b></div>'
+            + '<div class="hint">操作在后台执行，页面不会卡住；完成后会自动刷新状态。</div>'
+        : '<div class="sheet-list" style="margin-top:8px">'
+            + (on
+                ? sheetItem('power', '关闭三层保活', '停止看门狗并移除本应用的无障碍服务', 'shizukuSet(false)')
+                : sheetItem('shield', '启用三层保活', '系统白名单 + 无障碍自愈 + 看门狗', 'shizukuSet(true)', true))
+            + (on ? sheetItem('bell', a11yHeal ? '关闭无障碍自愈' : '开启无障碍自愈', a11yHeal ? '保留其他无障碍服务，只移除本应用' : '写入系统设置并自动恢复开关', 'shizukuA11y(' + (a11yHeal ? 'false' : 'true') + ')') : '')
+            + sheetItem('refresh', '刷新状态', '重新读取三层保活状态', 'refreshShizukuBox()')
+            + '</div>');
+}
+
+function shizukuAuth() {
+  const r = call('shizukuRequest');
+  if (!r || !r.ok) return toast((r && r.error) || 'Shizuku 请求失败');
+  if (r.granted) { toast('已授权 Shizuku'); refreshShizukuBox(); return; }
+  toast('请在 Shizuku 弹窗里允许，然后点「重新检测」');
+  setTimeout(function () { if ($('shizukuBox')) refreshShizukuBox(); }, 2500);
+}
+
+function shizukuSet(on) {
+  if (shizukuBusy) return;
+  const r = call('shizukuKeepAlive', on ? '1' : '0');
+  if (!r || !r.ok) {
+    toast((r && r.error) || '设置失败');
+    refreshShizukuBox();
+    return;
+  }
+  if (r.pending) {
+    shizukuBusy = r.pendingKind || (on ? 'enable' : 'disable');
+    refreshShizukuBox();
+    startShizukuPoll();
+    return;
+  }
+  if (on && !r.enabled) toast(r.error || '看门狗未能启动');
+  else if (!on && r.warning) toast(r.warning);
+  else toast(on ? '已开启三层保活' : '已关闭三层保活');
+  refreshShizukuBox();
+}
+
+function shizukuA11y(on) {
+  if (shizukuBusy) return;
+  const r = call('shizukuA11y', on ? '1' : '0');
+  if (!r || !r.ok) {
+    toast((r && r.error) || '设置失败');
+    refreshShizukuBox();
+    return;
+  }
+  if (r.pending) {
+    shizukuBusy = r.pendingKind || (on ? 'a11y_on' : 'a11y_off');
+    refreshShizukuBox();
+    startShizukuPoll();
+    return;
+  }
+  toast(on ? '已开启无障碍自愈' : '已关闭无障碍自愈');
+  refreshShizukuBox();
+}
+
+function startShizukuPoll() {
+  if (shizukuPollTimer) return;
+  shizukuPollTimer = setTimeout(function () {
+    shizukuPollTimer = null;
+    if (!$('shizukuBox')) { shizukuBusy = ''; return; }
+    const z = call('shizukuStatus') || {};
+    if (z.pending) {
+      if (!shizukuBusy) shizukuBusy = z.pendingKind || 'enable';
+      refreshShizukuBox();
+      if (!shizukuPollTimer) startShizukuPoll();
+      return;
+    }
+    const kind = shizukuBusy;
+    shizukuBusy = '';
+    refreshShizukuBox();
+    if (z.actionError) toast(z.actionError);
+    else if (kind === 'enable') toast(z.enabled ? '已开启三层保活' : '设置已执行，看门狗未启动');
+    else if (kind === 'disable') toast('已关闭三层保活');
+    else if (kind === 'a11y_on') toast('已开启无障碍自愈');
+    else if (kind === 'a11y_off') toast('已关闭无障碍自愈');
+  }, 600);
 }
 
 function requestBattery() {
@@ -2745,10 +2891,22 @@ function fileActions() {
     + '<div class="sheet-sub mono">' + esc(filePath || '根目录') + '</div></div>'
     + '<div class="sheet-list">'
     + sheetItem('upload', '上传文件', '从手机存储选择文件导入到当前目录', 'uploadFile(filePath)', true)
+    + sheetItem('box', '上传压缩包', '支持 ZIP / TAR / TAR.GZ，可选是否解压到当前目录', 'archiveUploadSheet()')
     + sheetItem('edit', '新建文件', '创建后会直接打开编辑器', 'newFile()')
     + sheetItem('folder', '新建文件夹', '在当前目录创建子目录', 'newFolder()')
     + sheetItem('external', '打开所在位置', '用 MT 管理器 / 系统文件管理器打开', 'openLocation()')
     + sheetItem('refresh', '刷新列表', '重新读取当前目录', 'closeModal();loadFiles(filePath)')
+    + '</div>'
+    + '<div class="sheet-foot"><button class="btn ghost" onclick="closeModal()">取消</button></div>');
+}
+
+function archiveUploadSheet() {
+  sheet('<div class="sheet-grip"></div>'
+    + '<div class="sheet-head"><div class="sheet-title">上传压缩包</div>'
+    + '<div class="sheet-sub mono">' + esc(filePath || '根目录') + '</div></div>'
+    + '<div class="sheet-list">'
+    + sheetItem('upload', '仅上传压缩包', '保存到当前目录，不解压', 'pickArchiveUpload(false)')
+    + sheetItem('box', '上传并解压到当前目录', '压缩包保留；同名文件自动改名', 'pickArchiveUpload(true)', true)
     + '</div>'
     + '<div class="sheet-foot"><button class="btn ghost" onclick="closeModal()">取消</button></div>');
 }
@@ -2764,6 +2922,19 @@ function uploadFile(dir) {
     base: dirSignature(target), last: '', stable: 0, done: false
   };
   toast('请选择要上传的文件');
+}
+
+/* 上传压缩包；extract 为 true 时由原生在上传到当前目录后直接解压 */
+function pickArchiveUpload(extract) {
+  const target = filePath;
+  if (modalOpen) closeModal();
+  const r = call('pickArchive', curId, target, extract ? '1' : '0');
+  if (!r.ok) return toast(r.error || '无法打开文件选择器');
+  pendingUpload = {
+    id: curId, dir: target, kind: 'files', at: Date.now(),
+    base: dirSignature(target), last: '', stable: 0, done: false
+  };
+  toast(extract ? '请选择要上传并解压的压缩包' : '请选择要上传的压缩包');
 }
 
 function dirSignature(dir) {
@@ -4313,7 +4484,9 @@ function tutorialHtml() {
     + '<ol><li>首次启动会弹出授权引导，点「一键授权」；</li>'
     + '<li>在系统弹窗中允许通知，并允许忽略电池优化；</li>'
     + '<li>在「更多 → 后台保活」开启「开机时自动启动此沙箱」；</li>'
-    + '<li>部分厂商（小米、华为、OPPO、vivo 等）还需在系统设置里允许「自启动 / 后台运行 / 锁定后台」。</li></ol>'
+    + '<li>部分厂商（小米、华为、OPPO、vivo 等）还需在系统设置里允许「自启动 / 后台运行 / 锁定后台」；</li>'
+    + '<li>需要更强保活时，在「更多 → 后台保活 → Shizuku 增强保活」中授权并启用：会加入电池/后台白名单、取消 inactive 冻结、设置活跃分组，并由 Shizuku 看门狗在 App 被清理后自动拉起。</li></ol>'
+    + '<p><b>Shizuku 模式说明：</b>Shizuku 以 shell 权限运行时无需 root；手机重启后非 root 的 Shizuku 服务需要重新激活；如果 Shizuku 服务本身被停止，看门狗也会随之停止，App 自己的前台服务、电池白名单和 10 分钟看门狗仍会继续工作。</p>'
     + '<p><b>说明：</b>服务器运行时会持有唤醒锁并显示常驻通知，耗电会高于普通应用；'
     + '没有服务器在跑时服务会自动停止，不会一直占着唤醒锁。'
     + '从最近任务划掉不会停止前台服务；若进程仍被系统回收，看门狗每 10 分钟检查并自动拉起。</p>'
@@ -4381,7 +4554,7 @@ const UPDATE_REPO = '3475507149/Sandbox';
 const UPDATE_API = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
 const UPDATE_PAGE = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
 const UPD_SKIP_KEY = 'sb_upd_skip';
-const APP_VERSION_FALLBACK = '1.1.15';
+const APP_VERSION_FALLBACK = '1.1.19';
 
 let UPD = {
   checking: false,
