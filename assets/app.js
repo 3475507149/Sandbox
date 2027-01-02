@@ -4554,7 +4554,7 @@ const UPDATE_REPO = '3475507149/Sandbox';
 const UPDATE_API = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
 const UPDATE_PAGE = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
 const UPD_SKIP_KEY = 'sb_upd_skip';
-const APP_VERSION_FALLBACK = '1.1.21';
+const APP_VERSION_FALLBACK = '1.1.22';
 
 let UPD = {
   checking: false,

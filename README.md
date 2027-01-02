@@ -2,22 +2,22 @@
 
 星盒沙箱（包名 `com.nebula.sandbox`）的**界面重做 + 功能增强版**。
 
-> 当前发布版本：**1.1.21**（`versionCode 32`）
+> 当前发布版本：**1.1.22**（`versionCode 33`）
 > 本仓库只维护当前版本，旧版本不再分发。
 
 ## 下载
 
 | 文件 | 适用 |
 | --- | --- |
-| [Sandbox_1.1.21-mod.apk](https://github.com/3475507149/Sandbox/releases/latest/download/Sandbox_1.1.21-mod.apk) | Android 7.0 及以上 |
+| [Sandbox_1.1.22-mod.apk](https://github.com/3475507149/Sandbox/releases/latest/download/Sandbox_1.1.22-mod.apk) | Android 7.0 及以上 |
 
-- APK SHA-256：`f11a2fe07ccbba3ee8efa3cd59e1e3ed2410f3216dfa723d82dc4f45156edb2a`
+- APK SHA-256：`2376c8631c9213b9e288837ce8a0e7802fa987015d33123d4a7e8b38e0ec7e9a`
 - 签名证书 SHA-256：`36178baaeb6c95b508a46bdf11fb51cda3420a72fe425c350c66c695a34fba6b`
 
 装之前可以先核对一下签名，确认不是别人二次打包的：
 
 ```bash
-apksigner verify --print-certs Sandbox_1.1.21-mod.apk
+apksigner verify --print-certs Sandbox_1.1.22-mod.apk
 ```
 
 ## 安装
@@ -28,9 +28,9 @@ apksigner verify --print-certs Sandbox_1.1.21-mod.apk
 
 ## 本版更新
 
-- 修复应用内更新弹窗反复弹出、跳动的问题。下载进度改为原地刷新，不再周期性重建弹窗；同一版本在本次运行中只自动提示一次，关闭后可从「更多」页手动检查。
-- 更新包改由系统下载器选择保存位置，自动避让同名文件，不再依赖公共存储写入权限。
-- 下载暂停时显示「等待网络」，并修正各类下载失败原因的提示。
+- 修复 Minecraft 服务端启动后，同一 Wi-Fi 下的客户端「多人游戏 → 局域网世界」不自动出现房间的问题。
+- 局域网发现包改为按每个可用网络接口分别发送组播、接口广播和受限广播，任意一条发送失败不再影响其他通道；网络切换后会重新枚举接口并恢复广播。
+- 增加本机回环单播，并申请 Wi-Fi 组播锁，避免同机客户端因系统组播过滤而看不到房间；广播包改为标准 `[MOTD]...[/MOTD][AD]端口[/AD]` 格式。
 
 ## 文件保存在哪
 
@@ -57,11 +57,11 @@ apktool b dec -o out/unsigned.apk
 zipalign -p -f 4 out/unsigned.apk out/aligned.apk
 apksigner sign --ks your.jks --v1-signing-enabled false \
   --v2-signing-enabled true --v3-signing-enabled true \
-  --out Sandbox_1.1.21-mod.apk out/aligned.apk
+  --out Sandbox_1.1.22-mod.apk out/aligned.apk
 ```
 
 签名私钥不在仓库里。自己构建请换用自己的 key；签名不同，只能卸载重装。
 
 ## 模块文档
 
-本次发布仅包含 APK，不附带 1.1.21 设计文档；仓库 `docs/modules/` 中保留的是 1.1.15 版本的历史文档。
+本次发布仅包含 APK，不附带 1.1.22 设计文档；仓库 `docs/modules/` 中保留的是 1.1.15 版本的历史文档。
